@@ -561,6 +561,12 @@ bright `--kt-icon-*` tones, now mapped in Tailwind as `kt-icon-red` etc. Bright 
 `recoveryTone`, `trendTone`, `daysTone`). Restart the preview server after touching `tailwind.config.js`: the
 running one does not mint the new colour classes, and the screen silently loses every tint.
 
+**The headline figures sit on the navy band** (`components/admin/analytics/HeadlineBand.jsx`, first on Overview):
+net sales (yellow), gross profit, net profit, recovery, large white type, with ▲/▼ and status as small SOLID
+badges. The owner found tinted boxes with coloured text "dull" and hard to read, so `tone.js` chips are now
+solid (green/red/blue with white text, orange with black: white on orange measured 3.19:1 and failed),
+cards are plain white with dark figures, table margins are dark text with a coloured dot.
+
 **Admin is grouped** (`components/admin/AdminNav.jsx`): Insights (Analytics, Receivables, Activity), Money
 (Expenses), Setup (the rest). Desktop has a rail; phones and tablets one button naming the current screen,
 opening a sheet with all eleven. The `adminView` keys are unchanged (the Dashboard links into Admin by them).

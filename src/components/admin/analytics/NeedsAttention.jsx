@@ -82,7 +82,13 @@ export const NeedsAttention = ({ data, vsLabel, businessName = '' }) => {
             <button type="button" disabled={!l.count} onClick={() => setOpen(l.key)} data-attention-line={l.key}
               className="flex-1 min-w-0 min-h-11 pl-4 pr-2 py-2 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3 text-left enabled:hover:bg-kt-raised disabled:cursor-default">
               <span className="text-sm text-kt-ink flex items-center gap-2"><span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${toneOf(l.count ? l.kind : 'neutral').bar}`} />{l.label}</span>
-              <span className={`text-xs sm:text-sm font-medium tabular-nums px-2 py-0.5 rounded-md ${toneOf(l.count ? l.kind : 'neutral').chip}`}>{l.note || 'None'}</span>
+              {l.count
+                ? <span className="flex items-center gap-2 text-xs sm:text-sm tabular-nums text-kt-ink">
+                    <span className={`inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-md text-xs font-semibold ${toneOf(l.kind).chip}`}>{l.count}</span>
+                    {/* The count is in the badge, so the words carry the rest ("clients · Rs. 1,583,935"). */}
+                    {String(l.note).replace(/^\d+\s+/, '')}
+                  </span>
+                : <span className="text-xs sm:text-sm text-kt-muted">None</span>}
             </button>
             <span className="pr-3 pl-1 flex items-center gap-1"><InfoTip k={l.info} align="right" />{l.count ? <ChevronRight size={16} strokeWidth={1.5} className="text-kt-muted" aria-hidden="true" /> : <span className="w-4" />}</span>
           </li>
