@@ -10,7 +10,7 @@ export const METRIC_INFO = {
   repeatClients: { label: 'Repeat clients', means: 'Customers billed in this period who had bought before.', how: 'Customers billed in the period whose first bill is earlier.' },
   activeClients: { label: 'Active clients', means: 'How many customers bought in this period.', how: 'New clients + repeat clients.' },
   recoveryPeriod: { label: 'Recovery this period', means: 'How much of what you billed in this period has been collected in it. Over 100% means older debt was collected too.', how: 'Money received in the period (cash at billing + receipts) ÷ bills raised in the period, delivery included.' },
-  recoveryAllTime: { label: 'Recovered of all billing', means: 'Of everything ever billed, the share already paid. It ignores the period and filters.', how: '(All bills ever − what customers owe today) ÷ all bills ever.' },
+  recoveryAllTime: { label: 'All-time recovery', means: 'Of everything ever billed, the share already paid. It ignores the period and filters.', how: '(All bills ever − what customers owe today) ÷ all bills ever.' },
   daysToPay: { label: 'Days to pay', means: 'How long customers take to clear a bill.', how: 'For each bill fully paid in this period: days from the bill to the day it was cleared, oldest bills cleared first (as the ledger does). Averaged.' },
   billedPeriod: { label: 'Billed this period', means: 'The total of the bills raised in the period.', how: 'Sum of bill totals, delivery included, returns not taken off.' },
   dailySales: { label: 'Daily sales', means: 'Sales and gross profit day by day, last 21 days of the period.', how: 'Net sales and gross profit of each day\'s bills, returns taken off on the day they came back.' },

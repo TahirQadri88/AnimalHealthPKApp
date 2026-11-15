@@ -4,6 +4,7 @@ import { METRIC_INFO } from '../../services/analytics/metricInfo';
 import { windowLabel, currentWindow, comparisonWindow } from '../../services/analytics/periods';
 import { debtWatch, salesByKey, movers, marginAlerts, lapsedCustomers } from '../../services/analytics/attention';
 import { NeedsAttention } from './analytics/NeedsAttention';
+import { HeadlineBand } from './analytics/HeadlineBand';
 import { tone, trendTone, recoveryTone, marginTone, daysTone } from './analytics/tone';
 import { Search, Calendar, ChevronDown, Download, Printer, Share2, Users, Package, Zap, PhoneCall,
          AlertCircle, CheckCircle2, X,
@@ -19,11 +20,11 @@ import { FilterSelect } from '../ui/FilterSelect';
 // Each bucket is headed by a solid strip in its colour, green through amber to red, with the
 // figures in the dark tone on a light tint (contrast.mjs measures them).
 const KT_TONE = {
-  emerald: { border: 'border-kt-icon-green/40 border-t-4 border-t-kt-icon-green', head: 'bg-kt-icon-green/15 border-kt-icon-green/30 text-kt-green' },
-  amber:   { border: 'border-kt-icon-amber/50 border-t-4 border-t-kt-icon-amber', head: 'bg-kt-icon-amber/15 border-kt-icon-amber/30 text-kt-amber' },
-  orange:  { border: 'border-kt-icon-amber/60 border-t-4 border-t-kt-amber', head: 'bg-kt-icon-amber/25 border-kt-icon-amber/40 text-kt-amber' },
-  rose:    { border: 'border-kt-icon-red/40 border-t-4 border-t-kt-icon-red', head: 'bg-kt-icon-red/15 border-kt-icon-red/30 text-kt-red' },
-  indigo:  { border: 'border-kt-icon-blue/40 border-t-4 border-t-kt-icon-blue', head: 'bg-kt-icon-blue/15 border-kt-icon-blue/30 text-kt-blue' },
+  emerald: { border: 'border-kt-icon-green/40 border-t-4 border-t-kt-icon-green', head: 'bg-white border-kt-line text-kt-ink' },
+  amber:   { border: 'border-kt-icon-amber/50 border-t-4 border-t-kt-icon-amber', head: 'bg-white border-kt-line text-kt-ink' },
+  orange:  { border: 'border-kt-icon-amber/60 border-t-4 border-t-kt-amber', head: 'bg-white border-kt-line text-kt-ink' },
+  rose:    { border: 'border-kt-icon-red/40 border-t-4 border-t-kt-icon-red', head: 'bg-white border-kt-line text-kt-ink' },
+  indigo:  { border: 'border-kt-icon-blue/40 border-t-4 border-t-kt-icon-blue', head: 'bg-white border-kt-line text-kt-ink' },
 };
 import { APP_NAME, getPKTDate, getLocalDateStr, formatDateDisp, checkDateFilter, exportToCSV } from '../../helpers';
 import { makeArrowNav } from '../../lib/a11y';
@@ -424,7 +425,7 @@ const renderTable = (dataObj, type, dimension) => {
                    <span className="block text-sm font-medium text-kt-ink break-words">{row.label || row.key}</span>
                    <span className="block text-xs text-kt-sub mt-0.5 tabular-nums">{type === 'Customer' ? `${row.orders || 0} orders` : `${(row.qty || 0).toLocaleString('en-US')} sold`} · Rs.{rev.toLocaleString('en-US')} · GP <span className={gp < 0 ? 'text-kt-red' : 'text-kt-green'}>Rs.{gp.toLocaleString('en-US')}</span></span>
                  </span>
-                 <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-md tabular-nums ${tone(marginTone(rev > 0 ? Number(margin) : null)).chip}`}>{margin}%</span>
+                 <span className="shrink-0 text-xs"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(rev > 0 ? Number(margin) : null)).bar}`} />{margin}%</span></span>
                </button>
              </li>
            );
@@ -474,7 +475,7 @@ const renderTable = (dataObj, type, dimension) => {
                     <td className="p-3 text-right text-kt-ink font-medium">Rs.{rev.toLocaleString('en-US')}</td>
                     <td className="p-3 text-right text-kt-sub">{revShare}%</td>
                     <td className="p-3 text-right font-medium" style={{color: gp >= 0 ? 'rgb(var(--kt-green))' : 'rgb(var(--kt-red))'}}>Rs.{gp.toLocaleString('en-US')}</td>
-                    <td className="p-3 text-right"><span data-tone={marginTone(rev > 0 ? Number(margin) : null)} className={`inline-block px-2 py-0.5 rounded-md font-medium tabular-nums ${tone(marginTone(rev > 0 ? Number(margin) : null)).chip}`}>{margin}%</span></td>
+                    <td className="p-3 text-right"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(rev > 0 ? Number(margin) : null)).bar}`} />{margin}%</span></td>
                   </tr>
                 );
               })}
@@ -526,7 +527,7 @@ const renderSegmentTable = (dataObj, label, dimension) => {
                   <span className="block text-sm font-medium text-kt-ink break-words">{row.key || '—'}</span>
                   <span className="block text-xs text-kt-sub mt-0.5 tabular-nums">{row.orders || 0} orders · Rs.{rev.toLocaleString('en-US')} · GP <span className={gp < 0 ? 'text-kt-red' : 'text-kt-green'}>Rs.{gp.toLocaleString('en-US')}</span></span>
                 </span>
-                <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-md tabular-nums ${tone(marginTone(Number(margin))).chip}`}>{margin}%</span>
+                <span className="shrink-0 text-xs"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(Number(margin))).bar}`} />{margin}%</span></span>
               </button>
             </li>
           );
@@ -559,7 +560,7 @@ const renderSegmentTable = (dataObj, label, dimension) => {
                   <td className="p-3 text-center bg-kt-raised/50 font-medium">{row.orders||0}</td>
                   <td className="p-3 text-right font-medium text-kt-ink">Rs.{rev.toLocaleString('en-US')}</td>
                   <td className="p-3 text-right font-medium" style={{color: gp >= 0 ? 'rgb(var(--kt-green))' : 'rgb(var(--kt-red))'}}>Rs.{gp.toLocaleString('en-US')}</td>
-                  <td className="p-3 text-right"><span data-tone={marginTone(Number(margin))} className={`inline-block px-2 py-0.5 rounded-md font-medium tabular-nums ${tone(marginTone(Number(margin))).chip}`}>{margin}%</span></td>
+                  <td className="p-3 text-right"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(Number(margin))).bar}`} />{margin}%</span></td>
                 </tr>
               );
             })}
@@ -603,31 +604,33 @@ const renderInsights = (withPnl) => {
         const netMargin = kpis.productRevenue > 0 ? ((kpis.netProfit / kpis.productRevenue) * 100).toFixed(1) : '0.0';
         const topProduct = Object.entries(reportEngine.byProduct).sort((a,b)=>b[1].profit-a[1].profit)[0];
         const topCustomer = Object.values(reportEngine.byCustomer).sort((a,b)=>b.productRevenue-a.productRevenue)[0];
+        // White cards, large dark figures; colour only in the small solid badge.
+        const days = reportEngine.avgDaysToPay;
+        const speed = reportEngine.paymentSpeed;
         const insightCards = [
-          { info: 'grossMargin', label: 'Gross Margin', value: `${gpMargin}%`, sub: `Rs.${kpis.grossMargin.toLocaleString('en-US')} on Rs.${kpis.productRevenue.toLocaleString('en-US')} sales`, color: Number(gpMargin) >= 25 ? 'emerald' : Number(gpMargin) >= 15 ? 'amber' : 'rose', icon: TrendingUp },
-          { info: 'netMargin', label: 'Net Margin', value: `${netMargin}%`, sub: `Rs.${kpis.netProfit.toLocaleString('en-US')} after all expenses`, color: Number(netMargin) >= 15 ? 'emerald' : Number(netMargin) >= 5 ? 'amber' : 'rose', icon: DollarSign },
-          { info: 'recoveryPeriod', label: 'Recovery', value: recoveryPeriod === null ? '—' : `${recoveryPeriod}%`, sub: `Rs.${collections.totals.received.toLocaleString('en-US')} in · ${reportEngine.collectionRate}% of all billing recovered`, color: recoveryPeriod === null ? 'slate' : Number(recoveryPeriod) >= 80 ? 'emerald' : Number(recoveryPeriod) >= 50 ? 'amber' : 'rose', icon: Wallet },
-          { info: 'activeClients', label: 'Clients', value: `${reportEngine.newCustCount + reportEngine.repeatCustCount}`, sub: `${reportEngine.newCustCount} new · ${reportEngine.repeatCustCount} repeat`, color: 'indigo', icon: Users },
-          { info: 'billedPeriod', label: 'Billed', value: `Rs.${reportEngine.totalBilledAmt.toLocaleString('en-US')}`, sub: 'invoice totals, delivery included', color: 'slate', icon: Receipt },
-          ...(reportEngine.avgDaysToPay !== null ? [{ info: 'daysToPay', label: 'Days to Pay', value: `${reportEngine.avgDaysToPay}d`, sub: `${reportEngine.paymentSpeed.settledCount} bills cleared${reportEngine.paymentSpeed.openCount ? ` · ${reportEngine.paymentSpeed.openCount} open, oldest ${reportEngine.paymentSpeed.oldestOpenDays}d` : ''}`, color: reportEngine.avgDaysToPay <= 7 ? 'emerald' : reportEngine.avgDaysToPay <= 21 ? 'amber' : 'rose', icon: Clock }] : []),
+          { info: 'daysToPay', label: 'Days to pay', value: days === null ? '—' : `${days} days`, kind: daysTone(days), badge: days === null ? null : days <= 7 ? 'Quick' : days <= 21 ? 'Watch' : 'Slow',
+            sub: speed ? `${speed.settledCount} bills cleared${speed.openCount ? ` · ${speed.openCount} open, oldest ${speed.oldestOpenDays}d` : ''}` : '', icon: Clock },
+          { info: 'activeClients', label: 'Clients', value: `${reportEngine.newCustCount + reportEngine.repeatCustCount}`, kind: null,
+            sub: `${reportEngine.newCustCount} new · ${reportEngine.repeatCustCount} repeat`, icon: Users },
+          { info: 'billedPeriod', label: 'Billed', value: `Rs.${reportEngine.totalBilledAmt.toLocaleString('en-US')}`, kind: null, sub: 'bill totals, delivery included', icon: Receipt },
+          { info: 'recoveryAllTime', label: 'Recovered', value: `${reportEngine.collectionRate}%`, kind: recoveryTone(Number(reportEngine.collectionRate)), badge: Number(reportEngine.collectionRate) >= 80 ? 'Good' : Number(reportEngine.collectionRate) >= 50 ? 'Watch' : 'Low',
+            sub: `of all billing · Rs.${kpis.totalReceivables.toLocaleString('en-US')} still owed`, icon: Wallet },
         ];
         return (
           <div className="space-y-4 mt-2">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {/* Written out in full: Tailwind cannot see a class assembled as `bg-${color}-50`, so the
                   tiles' colours depended on whether the same class happened to appear elsewhere. */}
-              {insightCards.map(card => {
-                const kind = { emerald: 'good', amber: 'watch', rose: 'bad', indigo: 'info' }[card.color] || 'neutral';
-                const t = tone(kind);
-                return (
-                <div key={card.label} data-tone={kind} className={`relative overflow-hidden p-4 pl-5 rounded-xl border ${t.card} ${t.text}`}>
-                  <span aria-hidden="true" className={`absolute left-0 inset-y-0 w-1.5 ${t.bar}`} />
-                  <p className="text-xs font-medium mb-1 flex items-center gap-1"><card.icon size={12}/> {card.label} <InfoTip k={card.info} /></p>
-                  <p className={`text-2xl font-semibold tabular-nums ${kind === 'neutral' || kind === 'info' ? 'text-kt-ink' : t.text}`}>{card.value}</p>
-                  <p className="text-xs text-kt-ink/80 mt-1">{card.sub}</p>
+              {insightCards.map(card => (
+                <div key={card.label} data-tone={card.kind || 'neutral'} className="bg-white p-4 rounded-xl border border-kt-line min-w-0">
+                  <p className="text-xs font-medium text-kt-sub flex items-center gap-1"><card.icon size={13} strokeWidth={1.5} aria-hidden="true" /> {card.label} <InfoTip k={card.info} /></p>
+                  <p className="mt-1 text-2xl font-semibold text-kt-ink tabular-nums break-words">{card.value}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {card.badge && <span className={`inline-flex items-center h-6 px-2 rounded-md text-xs font-semibold ${tone(card.kind).chip}`}>{card.badge}</span>}
+                    <span className="text-xs text-kt-sub">{card.sub}</span>
+                  </div>
                 </div>
-                );
-              })}
+              ))}
             </div>
             {/* Key callouts */}
             <div className="bg-white p-4 rounded-xl border border-kt-line space-y-3">
@@ -762,40 +765,12 @@ return (
     <div className="flex-1 overflow-y-auto pr-1 pb-24 space-y-3">
       {view === 'Overview' && (
         <div className="space-y-3">
-           <NeedsAttention data={attention} vsLabel={vsLabel} businessName={appSettings?.showBusinessNameOnDocs === false ? '' : (appSettings?.businessName || '')} />
-           {/* Trend cards */}
-           <div className="grid grid-cols-2 gap-3">
-             {[
-               { label: 'Sales Trend', val: reportEngine.trends.revenue, icon: TrendingUp, info: 'revenueTrend' },
-               { label: 'Gross Profit Trend', val: reportEngine.trends.profit, icon: TrendingUp, info: 'profitTrend' }
-             ].map(({label, val, icon: Icon, info}) => (
-               <div key={label} data-tone={trendTone(val)} className={`p-4 rounded-xl border ${tone(trendTone(val)).card}`}>
-                 <p className="text-xs font-medium text-kt-sub flex items-center gap-1.5">{label} <InfoTip k={info} /></p>
-                 {val !== null ? (
-                   <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                     <span className={`text-lg font-semibold px-2 rounded-md ${tone(trendTone(val)).chip}`}><span aria-hidden="true">{Number(val) >= 0 ? '▲' : '▼'} </span>{Number(val) >= 0 ? '+' : ''}{val}%</span>
-                     <span className="text-xs text-kt-sub">{vsLabel}</span>
-                   </div>
-                 ) : <p className="text-xs text-kt-muted mt-1">{reportEngine.trends.window ? `Nothing to compare in ${windowLabel(reportEngine.trends.window)}` : 'Choose a period to compare'}</p>}
-               </div>
-             ))}
-           </div>
+           {/* The four headline figures on the brand's navy band; colour only in small solid badges. */}
+           <HeadlineBand kpis={reportEngine.kpis} trends={reportEngine.trends} recoveryPeriod={recoveryPeriod}
+             received={collections.totals.received} vsLabel={vsLabel}
+             compareNote={reportEngine.trends.window ? `Nothing to compare in ${windowLabel(reportEngine.trends.window)}` : 'Choose a period to see the change against the one before'} />
 
-           {/* New vs Repeat + Collection Rate quick stats */}
-           <div className="grid grid-cols-3 gap-2">
-             <div className="bg-white p-3 rounded-xl border border-kt-line text-center">
-               <p className="text-xs font-medium text-kt-muted flex items-center justify-center gap-1">New Clients <InfoTip k="newClients" /></p>
-               <p className="text-xl font-semibold text-kt-blue mt-0.5">{reportEngine.newCustCount}</p>
-             </div>
-             <div className="bg-white p-3 rounded-xl border border-kt-line text-center">
-               <p className="text-xs font-medium text-kt-muted flex items-center justify-center gap-1">Repeat <InfoTip k="repeatClients" /></p>
-               <p className="text-xl font-semibold text-kt-green mt-0.5">{reportEngine.repeatCustCount}</p>
-             </div>
-             <div data-tone={recoveryTone(recoveryPeriod)} className={`p-3 rounded-xl border text-center ${tone(recoveryTone(recoveryPeriod)).card}`}>
-               <p className="text-xs font-medium text-kt-sub flex items-center justify-center gap-1">Recovery <InfoTip k="recoveryPeriod" align="right" /></p>
-               <p className={`text-xl font-semibold mt-0.5 ${tone(recoveryTone(recoveryPeriod)).text}`}>{recoveryPeriod === null ? '—' : `${recoveryPeriod}%`}</p>
-             </div>
-           </div>
+           <NeedsAttention data={attention} vsLabel={vsLabel} businessName={appSettings?.showBusinessNameOnDocs === false ? '' : (appSettings?.businessName || '')} />
 
            {renderInsights(false)}
 
@@ -1017,7 +992,7 @@ return (
                       <td className="p-3 text-center font-medium">{data.orders}</td>
                       <td className="p-3 text-right font-medium text-kt-ink">Rs.{data.revenue.toLocaleString('en-US')}</td>
                       <td className="p-3 text-right font-medium text-kt-green">Rs.{data.profit.toLocaleString('en-US')}</td>
-                      <td className="p-3 text-right"><span data-tone={marginTone(Number(margin))} className={`inline-block px-2 py-0.5 rounded-md font-medium tabular-nums ${tone(marginTone(Number(margin))).chip}`}>{margin}%</span></td>
+                      <td className="p-3 text-right"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(Number(margin))).bar}`} />{margin}%</span></td>
                     </tr>
                   );
                 })}
@@ -1572,7 +1547,7 @@ return (
                           <td className="p-3 text-right">Rs.{d.revenue.toLocaleString('en-US')}</td>
                           <td className="p-3 text-right text-kt-red">Rs.{d.cost.toLocaleString('en-US')}</td>
                           <td className="p-3 text-right font-medium text-kt-green">Rs.{d.profit.toLocaleString('en-US')}</td>
-                          <td className="p-3 text-right"><span data-tone={marginTone(Number(margin))} className={`inline-block px-2 py-0.5 rounded-md font-medium tabular-nums ${tone(marginTone(Number(margin))).chip}`}>{margin}%</span></td>
+                          <td className="p-3 text-right"><span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-kt-ink"><span aria-hidden="true" className={`w-2 h-2 rounded-full ${tone(marginTone(Number(margin))).bar}`} />{margin}%</span></td>
                         </tr>
                       );
                     })}

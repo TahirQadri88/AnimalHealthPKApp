@@ -366,3 +366,16 @@ describe('AnalyticsView — four sections', () => {
     expect(count(cards, /<li><button/g)).toBe(count(rows, /<tr /g));
   });
 });
+
+describe('AnalyticsView — headline band', () => {
+  it('shows net sales, gross profit, net profit and recovery on the navy band, explained, with no NaN', () => {
+    const html = render({ analyticsView: 'Overview' });
+    const band = html.split('data-headline="1"')[1].split('</section>')[0];
+    ['netSales', 'grossProfit', 'netProfit', 'recoveryPeriod'].forEach(k => {
+      expect(band).toContain(`data-headline-figure="${k}"`);
+      expect(band).toContain(`data-info="${k}"`);
+    });
+    expect(band).not.toMatch(/undefined|NaN/);
+    expect(html).not.toContain('Gross Profit Trend');
+  });
+});
