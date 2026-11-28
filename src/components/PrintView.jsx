@@ -21,6 +21,10 @@ import { isIOS } from '../lib/platform';
 //       • Never pin a px viewport on the popup — it stacks a second scale factor.
 //
 //     To re-measure on another printer: print tools/thermal-calibration.html.
+// A4/A5 Image of a document longer than a page: 'separate' shares one page-shaped image per page,
+// 'long' one tall image of all the pages. Either way pages are cut between rows, never through one.
+const IMAGE_PAGES = 'separate';
+
 function PrintView({ printConfig, setPrintConfig, products, customers, getCustomerLedger, getCustomerBalance, showToast, appSettings }) {
 const { docType, format, data } = printConfig;
 const biz = appSettings || {};
@@ -497,6 +501,11 @@ const buildHtmlDoc = (screenHide = false, colour = false) => {
   // surviving the browser's page-fitting.
   const pageSize   = isThermal ? '68mm auto' : isA5 ? 'A5 portrait' : 'A4 portrait';
   const pageMargin = isThermal ? '0' : '10mm';
+  // A4/A5 margins belong to EVERY printed page, so they sit on @page. They used to be body padding with
+  // @page{margin:0}: page 1 got a top margin, the last page a bottom one, and every page between ran to
+  // the paper's edge, rows cut at the very top and bottom (captured in Chromium's Save as PDF). Thermal
+  // keeps margin:0, byte for byte.
+  const pageBoxMargin = isThermal ? '0' : isA5 ? '8mm 8mm 9mm' : '10mm 10mm 12mm';
   const bodyPad    = isThermal ? '0' : '16px';
   const docTitle   = getFileName().replace(/\.[^.]+$/, '');
   // Paper is black and white: this block whitens everything and restores the [data-dk] bars as black.
@@ -556,7 +565,7 @@ const buildHtmlDoc = (screenHide = false, colour = false) => {
   <style>${docFontCss}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:none;text-size-adjust:none;}
     body{margin:0;padding:${bodyPad};background:white;font-family:${docFont};${isThermal ? 'overflow-x:hidden;' : ''}}
-    @page{size:${pageSize};margin:0;}
+    @page{size:${pageSize};margin:${pageBoxMargin};}
     ${isThermal ? `
     /* Belt-and-braces against right-edge clipping on the 72mm head.
        min-width:0 — flex rows (the totals lines) default to min-width:auto, so a long
@@ -574,7 +583,7 @@ const buildHtmlDoc = (screenHide = false, colour = false) => {
     #doc{margin:0;padding:0;width:100%;}
     #doc>*{margin-left:0!important;margin-right:auto!important;}` : ''}
     ${screenHide ? (isThermal ? '@media screen{body{background:white;}#doc{visibility:hidden;}}' : '@media screen{body{background:white;}}') : (isThermal ? thermalShareSkin : '')}
-    @media print{body{padding:${pageMargin};background:white;}#doc>*{width:100%!important;max-width:${isThermal ? thermalCap : 'none'}!important;min-width:0!important;padding-left:${isThermal ? thermalPadX : '0'}!important;padding-right:${isThermal ? thermalPadX : '0'}!important;}}
+    @media print{body{padding:${isThermal ? pageMargin : '0'};background:white;}#doc>*{width:100%!important;max-width:${isThermal ? thermalCap : 'none'}!important;min-width:0!important;padding-left:${isThermal ? thermalPadX : '0'}!important;padding-right:${isThermal ? thermalPadX : '0'}!important;${isThermal ? '' : 'padding-top:0!important;padding-bottom:0!important;'}}${isThermal ? '' : '#doc>*>div:last-child{margin-top:10px!important;padding-top:6px!important;}'}}
 ${colour ? colourPrintCss : monoPrintCss}  </style>
 </head>
 <body>
@@ -948,39 +957,78 @@ const handleImageShare = async () => {
     }
 
     const PIXEL_RATIO = pickScale(targetW, captureH);
-    const GAP_PX = 20;
+    // Pages are cut where the iPhone PDF cuts them (pageBreaks): after a row or a whole block, never
+    // through a line, with the table's heading repeated on a page that starts inside the table. The image
+    // used to be sliced every 297/210 x its width, straight through a product row.
+    const top = clone.getBoundingClientRect().top;
+    const at = (e) => e.getBoundingClientRect();
+    const marks = [...clone.querySelectorAll('tbody tr, tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
+    const thead = clone.querySelector('thead');
+    const tbl = thead && thead.closest('table');
+    const headerTop = thead ? Math.round(at(thead).top - top) : 0;
+    const headerBottom = thead ? Math.round(at(thead).bottom - top) : 0;
+    const tableOpts = thead ? { headerH: headerBottom - headerTop, tableStart: headerBottom, tableEnd: Math.round(at(tbl).bottom - top) } : {};
+    const pageCss = Math.round((isA5 ? 210 / 148 : 297 / 210) * targetW);   // one page, in css px
+    const PAD = 28;                                                          // top and bottom margin of each page
+    const FOOT = 18;                                                         // room for the page number
+    const cuts = pageBreaks(captureH, pageCss - 2 * PAD - FOOT, marks, tableOpts);
 
     const srcCanvas = await withTimeout(window.htmlToImage.toCanvas(clone, {
       pixelRatio: PIXEL_RATIO, backgroundColor: '#ffffff', height: captureH,
     }), 30000);
     if (document.body.contains(clone)) document.body.removeChild(clone);
 
-    const pageHeightPx = Math.round((isA5 ? (210 / 148) : (297 / 210)) * srcCanvas.width);
-    const totalH = srcCanvas.height;
-    const pageCount = Math.ceil(totalH / pageHeightPx);
-
-    if (pageCount <= 1) {
-      const out = document.createElement('canvas');
-      out.width = srcCanvas.width; out.height = totalH;
-      out.getContext('2d').drawImage(srcCanvas, 0, 0);
-      shareBlob(await toBlob(out));
+    if (cuts.length <= 1) {
+      shareBlob(await toBlob(srcCanvas));
       return;
     }
 
-    const compositeH = totalH + (pageCount - 1) * GAP_PX;
-    const out = document.createElement('canvas');
-    out.width = srcCanvas.width; out.height = compositeH;
-    const ctx = out.getContext('2d');
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(0, 0, out.width, compositeH);
-    for (let i = 0; i < pageCount; i++) {
-      const srcY = i * pageHeightPx;
-      const sliceH = Math.min(pageHeightPx, totalH - srcY);
-      const dstY = i * (pageHeightPx + GAP_PX);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, dstY, out.width, sliceH);
-      ctx.drawImage(srcCanvas, 0, srcY, srcCanvas.width, sliceH, 0, dstY, out.width, sliceH);
+    const R = PIXEL_RATIO, W = srcCanvas.width;
+    const hasRef = ['invoice', 'estimate', 'creditnote', 'dispatch', 'receipt'].includes(docType);
+    const footerRef = (hasRef ? data?.id : (data?.customerName || data?.title)) || docLabel;
+    const pageNumber = (ctx, i, yBase) => {
+      ctx.fillStyle = '#6b675c'; ctx.textAlign = 'center';
+      ctx.font = `${Math.round(11 * R)}px 'DM Sans', system-ui, sans-serif`;
+      ctx.fillText(`${footerRef}  -  Page ${i + 1} of ${cuts.length}`, W / 2, yBase);
+    };
+    // Each page's height: a full page, except the last in the long image, which is trimmed to what it holds.
+    const contentH = ([a, b, repeat]) => (b - a) + (repeat ? headerBottom - headerTop : 0);
+    const pages = cuts.map((cut, i) => {
+      const [a, b, repeat] = cut;
+      const trim = IMAGE_PAGES === 'long' && i === cuts.length - 1;
+      const page = document.createElement('canvas');
+      page.width = W; page.height = Math.round((trim ? contentH(cut) + 2 * PAD + FOOT : pageCss) * R);
+      const ctx = page.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, page.height);
+      let y = Math.round(PAD * R);
+      if (repeat) {
+        const hh = Math.round((headerBottom - headerTop) * R);
+        ctx.drawImage(srcCanvas, 0, Math.round(headerTop * R), W, hh, 0, y, W, hh); y += hh;
+      }
+      const bh = Math.round((b - a) * R);
+      ctx.drawImage(srcCanvas, 0, Math.round(a * R), W, bh, 0, y, W, bh);
+      pageNumber(ctx, i, page.height - Math.round(14 * R));
+      return page;
+    });
+
+    if (IMAGE_PAGES === 'separate') {
+      // One page-shaped image per page: each reads well on its own in WhatsApp.
+      const blobs = await Promise.all(pages.map(pg => toBlob(pg)));
+      const files = blobs.map((bl, i) => new File([bl], imgNameFor(bl).replace(/(\.[a-z]+)$/, `-p${i + 1}$1`), { type: bl.type }));
+      if (navigator.canShare && navigator.canShare({ files })) {
+        navigator.share({ files, title: imgBaseName, text: getShareCaption() })
+          .catch(e => { if (e.name !== 'AbortError') files.forEach((f, i) => downloadImageFallback(blobs[i], f.name)); });
+      } else files.forEach((f, i) => downloadImageFallback(blobs[i], f.name));
+      return;
     }
+    // One tall image: the pages one under another with a grey gap between them.
+    const GAP = Math.round(20 * R);
+    const out = document.createElement('canvas');
+    out.width = W; out.height = pages.reduce((h, pg) => h + pg.height, 0) + GAP * (pages.length - 1);
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#e2e8f0'; octx.fillRect(0, 0, W, out.height);
+    let oy = 0;
+    pages.forEach(pg => { octx.drawImage(pg, 0, oy); oy += pg.height + GAP; });
     shareBlob(await toBlob(out));
 
   } catch (e) {
