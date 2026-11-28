@@ -165,6 +165,13 @@ thermal byte for byte, then open the shared file on its own and check A4 and A5 
   constant (`monoPrintCss`) whose bytes must not change: Print stays identical, proven by capturing what
   it writes before and after.
 - **Print** is vector on A4/A5 and the printer's own dots on thermal; there is nothing to raise.
+- **Multi-page A4/A5 (2026-11-28):** the margins are on `@page` (A4 10/10/12mm, A5 8/8/9mm, `pageBoxMargin`), with body
+  and document padding 0 in print. They were body padding under `@page{margin:0}`, so only page 1 had a top margin and
+  every later page ran to the paper's edge (seen in Chromium's Save as PDF of a 45-line invoice). The footer line's
+  print spacing is tightened so it does not land alone on an extra page. The **Image** of a long document is cut with
+  `pageBreaks`, like the iPhone PDF: between rows, heading repeated, "ref - Page n of N"; `IMAGE_PAGES` picks one image
+  per page ('separate') or one tall image ('long'). It used to be sliced every 297/210 x width, through a product row.
+  Thermal untouched: both locks identical.
 - **iPhone / iPad (any mode, including the home-screen app):** Print and PDF do not open a window at all. A web page
   cannot reliably open the print sheet on iOS, and Safari's own print adds the page address in the footer and its own
   margins. `handleIosPdf` builds a PDF in the app (`lib/pdfFile.js`, a small dependency-free writer: JPEG strips per
