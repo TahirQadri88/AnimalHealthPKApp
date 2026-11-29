@@ -54,6 +54,10 @@ self.addEventListener('fetch', event => {
 
   const url = event.request.url;
 
+  // The print helper on this computer (lib/printBridge.js) is live state, never something to cache:
+  // the cache-first rule at the bottom would answer "is the helper running" from yesterday.
+  if (url.startsWith('http://127.0.0.1:17777/')) return;
+
   // Firebase has its own offline handling and its own retry policy — the SDK knows far more
   // about when to give up on a Firestore request than this worker does. Left alone
   // deliberately, and NOT given the timeout below: cutting off a long-poll at three seconds

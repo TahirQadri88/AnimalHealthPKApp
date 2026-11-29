@@ -7,6 +7,7 @@ import { inspectBackupText, planWrites, backupAgeDays } from '../../services/bac
 import { SYNCED, QUEUED, isAccepted } from '../../lib/pendingWrite';
 import { FixInvoiceUnitsButton } from './FixInvoiceUnitsButton';
 import { OfflineReadinessPanel } from './OfflineReadinessPanel';
+import { ThermalDirectCard } from './ThermalDirectCard';
 
 export const AppSettingsView = () => {
 const { appSettings, saveToFirebase, showToast, showConfirm, appUsers, companies, products, customers, invoices, expenses, expenseCategories, payments, cities, areas, customerTypes, vehicleTypes, riders, transportCompanies } = useContext(AppContext);
@@ -174,6 +175,7 @@ return (
       <Save size={15}/> Save Settings
     </button>
   </form>
+  <ThermalDirectCard showToast={showToast} />
   <div className="bg-white rounded-xl p-5 border border-kt-line">
     <h3 className="font-semibold text-kt-ink text-base mb-1">Backup & Data Safety</h3>
     <p className="text-xs text-kt-muted mb-4">Download a full JSON backup of all your data. Store in Google Drive or another safe location. Recommended: weekly.</p>

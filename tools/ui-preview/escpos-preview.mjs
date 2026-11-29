@@ -1,0 +1,56 @@
+// Draws an ESC/POS job as a picture, one pixel per printer dot, so a receipt can be looked at
+// without paper:  node tools/ui-preview/escpos-preview.mjs job.bin out.png [headDots=576]
+// It knows the commands lib/escpos.js writes and stops on any other, so a new command cannot
+// pass unseen. The letters are a stand-in monospace face: positions are exact, letter shapes are not.
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const { chromium } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
+const [, , inFile, outFile, head = '576'] = process.argv;
+const bytes = [...fs.readFileSync(inFile)];
+const browser = await chromium.launch();
+const page = await browser.newPage({ deviceScaleFactor: 1 });
+const result = await page.evaluate(({ bytes, HEAD }) => {
+  const c = document.createElement('canvas'); c.width = HEAD; c.height = 20000;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'top';
+  let y = 0, i = 0, align = 0, bold = 0, w = 1, h = 1, inv = 0, left = 0, width = HEAD, cw = 12, ch = 24, line = '';
+  const flush = () => {
+    const lw = line.length * cw * w, lh = ch * h;
+    const x = left + (align === 1 ? Math.max(0, (width - lw) / 2) : align === 2 ? Math.max(0, width - lw) : 0);
+    [...line].forEach((s, k) => {
+      const cx = x + k * cw * w;
+      if (inv) { g.fillStyle = '#000'; g.fillRect(cx, y, cw * w, lh); }
+      g.fillStyle = cx + cw * w > left + width + 0.5 ? '#f00' : inv ? '#fff' : '#000';   // red = past the print area
+      g.save(); g.translate(cx, y); g.scale(w, h); g.font = `${bold ? 'bold ' : ''}${ch === 24 ? 20 : 14}px "DejaVu Sans Mono", monospace`; g.fillText(s, 0, 2, cw); g.restore();
+    });
+    y += lh; line = '';
+  };
+  while (i < bytes.length) {
+    const b = bytes[i], n = bytes[i + 1];
+    if (b === 0x0a) { flush(); i++; }
+    else if (b === 0x1b && n === 0x40) { align = bold = inv = 0; w = h = 1; left = 0; width = HEAD; cw = 12; ch = 24; i += 2; }
+    else if (b === 0x1b && n === 0x61) { align = bytes[i + 2]; i += 3; }
+    else if (b === 0x1b && n === 0x45) { bold = bytes[i + 2]; i += 3; }
+    else if (b === 0x1b && n === 0x4d) { if (bytes[i + 2]) { cw = 9; ch = 17; } else { cw = 12; ch = 24; } i += 3; }
+    else if (b === 0x1d && n === 0x21) { w = (bytes[i + 2] >> 4) + 1; h = (bytes[i + 2] & 15) + 1; i += 3; }
+    else if (b === 0x1d && n === 0x42) { inv = bytes[i + 2]; i += 3; }
+    else if (b === 0x1d && n === 0x4c) { left = bytes[i + 2] + 256 * bytes[i + 3]; i += 4; }
+    else if (b === 0x1d && n === 0x57) { width = bytes[i + 2] + 256 * bytes[i + 3]; i += 4; }
+    else if (b === 0x1d && n === 0x56) { g.fillStyle = '#888'; g.fillRect(0, y + 4, HEAD, 1); y += 10; i += 4; }
+    else if (b === 0x1d && n === 0x76) {
+      const wb = bytes[i + 4] + 256 * bytes[i + 5], rh = bytes[i + 6] + 256 * bytes[i + 7]; i += 8;
+      const x0 = left + (align === 1 ? Math.max(0, (width - wb * 8) / 2) : 0);
+      g.fillStyle = '#000';
+      for (let r = 0; r < rh; r++) for (let k = 0; k < wb; k++) { const v = bytes[i++]; for (let bit = 0; bit < 8; bit++) if (v & (0x80 >> bit)) g.fillRect(x0 + k * 8 + bit, y + r, 1, 1); }
+      y += rh;
+    }
+    else if (b >= 0x20 && b < 0x7f) { line += String.fromCharCode(b); i++; }
+    else return { error: `unknown byte 0x${b.toString(16)} at ${i}` };
+  }
+  const out = document.createElement('canvas'); out.width = HEAD; out.height = Math.max(1, y);
+  out.getContext('2d').drawImage(c, 0, 0);
+  return { png: out.toDataURL('image/png'), height: y };
+}, { bytes, HEAD: Number(head) });
+await browser.close();
+if (result.error) { console.error(result.error); process.exit(1); }
+fs.writeFileSync(outFile, Buffer.from(result.png.split(',')[1], 'base64'));
+console.log(`${outFile}: ${head} x ${result.height} dots (${(result.height / 8).toFixed(0)}mm of paper)`);

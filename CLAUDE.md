@@ -128,6 +128,29 @@ saw it, because the sample names were short. `tools/ui-preview/sample-data.js` n
 
 ---
 
+## Sharp thermal printing: a second, direct route (step 1 of 2, unproven on paper)
+
+Browser thermal prints are soft because of the route, not the CSS: the browser hands Windows a drawn page and the
+driver turns grey-edged web letters into coarse dots, resizing on the way. The shop's old software sent the printer
+its own language (ESC/POS), so the printer drew every letter with its built-in 12x24-dot font. This route does the same.
+
+- `public/print-bridge/KhyberPrintBridge-Setup.bat`: one file, a batch header plus an embedded PowerShell helper. It
+  installs to `%LOCALAPPDATA%\KhyberPrintBridge`, starts with Windows, listens on `127.0.0.1:17777` only, answers only
+  the app's origins, and passes bytes to an installed printer through the RAW spooler. **Written without a Windows
+  machine: never run here.** Bump `$Version` and the `?v=` on the download link together.
+- `lib/escpos.js` (bytes), `lib/thermalText.js` (a receipt on the character grid), `lib/printBridge.js` (talks to the
+  helper; settings live in localStorage, per computer), `lib/thermalTest.js` (calibration strip, sample receipt).
+- `components/admin/ThermalDirectCard.jsx` in Admin > Settings prints three test pieces. **Nothing in `PrintView`
+  changed**: receipts print exactly as before, and both thermal locks are identical.
+- `node tools/ui-preview/escpos-preview.mjs job.bin out.png` draws a job one pixel per dot. Positions are exact; the
+  letter shapes are a stand-in, so it shows layout and spill (red letters = past the print area), not sharpness.
+- `public/sw.js` must keep skipping `127.0.0.1:17777`, or its cache-first rule would cache the helper's status.
+
+The 68mm rule above was measured THROUGH the driver. The raw width is not known yet: the calibration strip measures it
+(`cols`, `leftDots`, `widthDots`). Do not point the Print button at this route until that strip has been printed and read.
+
+---
+
 ## The A4/A5 document's look: the app's brand on screen, Inter and black on paper
 
 A4/A5 documents match the rest of the app: Ink navy blocks (`#142339`, the app's band) with Khyber Yellow lettering

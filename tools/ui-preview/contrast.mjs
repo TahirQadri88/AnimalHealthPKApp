@@ -31,11 +31,16 @@ for (const palette of palettes) {
     if (appArg) {
       await page.goto('http://localhost:5174/tools/ui-preview/app.html', { waitUntil: 'networkidle' });
       await page.waitForTimeout(600);
-      const [tab, then] = view.split('@');
+      const [tab, ...thens] = view.split('@');
       await page.click(`[data-sidenav="${tab}"] >> visible=true`);
       await page.waitForTimeout(500);
       // tab@selector also opens something from that tab, e.g. customers@main h4 for a ledger.
-      if (then) { await page.click(`${then} >> nth=0`); await page.waitForTimeout(500); }
+      // Several can be chained; one that is not on screen at this width is skipped, so
+      // admin@[data-admin-switcher]@[data-admintab="settings"] reaches Settings on phone and desktop.
+      for (const then of thens) {
+        const el = page.locator(`${then} >> visible=true`).first();
+        if (await el.count()) { await el.click(); await page.waitForTimeout(500); }
+      }
     } else {
       await page.goto(`http://localhost:5173/tools/ui-preview/billing.html?view=${view}&palette=${palette}`, { waitUntil: 'networkidle' });
     }
