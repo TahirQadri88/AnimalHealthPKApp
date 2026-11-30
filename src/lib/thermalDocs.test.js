@@ -64,6 +64,8 @@ describe('direct thermal documents', () => {
     expect(t).toContain('44 units');
     expect(t).toMatch(/Hepta Sef 1g Injection\s+30\s+Free\s+-/);
     expect(t).toContain('By: Ghousia');
+    // the label from Settings, when PrintView hands one over
+    expect(text(doc({ salesperson: 'Ghousia Bibi' }))).toContain('By: Ghousia Bibi');
     expect(t).toContain('Deliver before noon');
   });
 

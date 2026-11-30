@@ -7,6 +7,7 @@ import { YELLOW, PASTURE, isBlockBackground } from './printTheme';
 import { preloadDocFonts, getDocFontCss, DOC_FONT_STACK, DOC_FONT_STACK_LIVE } from '../lib/docFonts';
 import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
+import { staffPrintName } from '../lib/staffNames';
 import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
@@ -49,6 +50,8 @@ const bizContact = [biz.phone, biz.email, biz.address]
   .map(v => String(v || '').trim())
   .filter(Boolean)
   .join('  ·  ');
+// After "by": the label set for that login in Settings, else the login as the invoice stored it.
+const byName = staffPrintName(biz, data?.salespersonName);
 const isThermal = format === 'thermal';
 const isA5 = format === 'a5';
 // A4/A5 blocks are the app's green and yellow; the thermal roll keeps its measured yellow.
@@ -723,7 +726,7 @@ const printDirect = async () => {
     showBizName, bizName, bizTagline, bizContact, showPrevBal,
     invoiceLedger: getInvoiceLedger(), creditLedger: getCreditNoteLedger(),
     getDispatchParts, unitLabelOf: (item) => (isValidUnit(rawUnit(item)) ? rawUnit(item) : ''),
-    isAging, aging, agingBuckets,
+    isAging, aging, agingBuckets, salesperson: byName,
     fmtDate: (s) => formatDateDisp(s) || '', today: formatDateDisp(getLocalDateStr()),
   });
   if (!ops) return false;
@@ -1408,12 +1411,12 @@ return (
                 <>
                   <div style={{ color: '#475569', fontSize: sz('9px','10px','11px'), marginTop: sz('3px','4px','5px'), fontWeight: 600 }}>{formatDateDisp(data.date)}</div>
                   {docType === 'invoice' && data.salespersonName && (
-                    <div style={{ fontSize: sz('7px','8px','9px'), color: '#64748b', marginTop: sz('3px','4px','5px'), fontWeight: 500 }}>by {data.salespersonName}</div>
+                    <div style={{ fontSize: sz('7px','8px','9px'), color: '#64748b', marginTop: sz('3px','4px','5px'), fontWeight: 500 }}>by {byName}</div>
                   )}
                 </>
               ) : (
                 <div style={{ color: '#475569', fontSize: sz('', '10px', '11px'), marginTop: '3px', fontWeight: 600 }}>
-                  {formatDateDisp(data.date)}{docType === 'invoice' && data.salespersonName && <span style={{ color: '#64748b', fontWeight: 500 }}> · by {data.salespersonName}</span>}
+                  {formatDateDisp(data.date)}{docType === 'invoice' && data.salespersonName && <span style={{ color: '#64748b', fontWeight: 500 }}> · by {byName}</span>}
                 </div>
               )}
             </>

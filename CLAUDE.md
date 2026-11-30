@@ -305,6 +305,15 @@ back into the form, and never rendered — under a heading that reads *"Used on 
 receipts, and all generated documents."* Both toggles and all three fields round-tripped
 perfectly, so nothing looked broken from the inside.
 
+**Names printed on invoices** (`lib/staffNames.js`, Settings > Business Profile): an invoice stores the LOGIN name of
+whoever raised it, and the first admin signs in with an email address, so "by animalhealthpk@gmail.com" printed on
+every bill. The login cannot be renamed (it is what is typed to sign in, three records keep it in step, and reports
+group by it), so the printed name is a separate optional label in `appSettings.staffPrintNames` (an array: the settings
+save with merge, which would keep a removed key in a map). `PrintView` reads it as `byName` on all three sizes and
+hands it to the direct thermal route. With no label the markup is byte-identical, so both thermal locks hold. The
+form keeps what is typed, as typed: deriving the field from the printed name emptied it the moment a label equalled
+the login ("Ali" on the way to "Ali Raza").
+
 `npm run lint` cannot catch this: the config is `no-undef` only, and an unused read is
 valid JavaScript. When adding a Settings field, grep for it in `PrintView.jsx` and assert
 it in `PrintView.docs.test.jsx` — the tests there now cover every business-profile field

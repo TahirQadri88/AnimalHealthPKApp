@@ -71,7 +71,7 @@ const meta = (m, c) => {
   const d = c.data;
   m.kv(`No: ${d.id || '-'}`, c.fmtDate(d.date), { bold: true });
   m.name(d.customerName);
-  if (c.docType === 'invoice' && d.salespersonName) m.add(`By: ${d.salespersonName}`);
+  if (c.docType === 'invoice' && d.salespersonName) m.add(`By: ${c.salesperson || d.salespersonName}`);
 };
 
 const itemTable = (m, c) => {

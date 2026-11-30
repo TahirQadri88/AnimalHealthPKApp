@@ -8,6 +8,7 @@ import { SYNCED, QUEUED, isAccepted } from '../../lib/pendingWrite';
 import { FixInvoiceUnitsButton } from './FixInvoiceUnitsButton';
 import { OfflineReadinessPanel } from './OfflineReadinessPanel';
 import { ThermalDirectCard } from './ThermalDirectCard';
+import { printNameRows, cleanPrintNames } from '../../lib/staffNames';
 
 export const AppSettingsView = () => {
 const { appSettings, saveToFirebase, showToast, showConfirm, appUsers, companies, products, customers, invoices, expenses, expenseCategories, payments, cities, areas, customerTypes, vehicleTypes, riders, transportCompanies } = useContext(AppContext);
@@ -19,6 +20,7 @@ const [form, setForm] = useState({
   phone: appSettings?.phone || '',
   email: appSettings?.email || '',
   address: appSettings?.address || '',
+  staffPrintNames: cleanPrintNames(appSettings?.staffPrintNames),
   showBusinessNameOnDocs: appSettings?.showBusinessNameOnDocs !== false,
   showBusinessNameOnReports: appSettings?.showBusinessNameOnReports !== false,
   backupFreq: appSettings?.backupFreq || appSettings?.githubFreq || 'weekly',
@@ -44,6 +46,7 @@ React.useEffect(() => {
     phone: appSettings.phone || '',
     email: appSettings.email || '',
     address: appSettings.address || '',
+    staffPrintNames: cleanPrintNames(appSettings.staffPrintNames),
     showBusinessNameOnDocs: appSettings.showBusinessNameOnDocs !== false,
     showBusinessNameOnReports: appSettings.showBusinessNameOnReports !== false,
     backupFreq: appSettings.backupFreq || appSettings.githubFreq || 'weekly',
@@ -51,11 +54,14 @@ React.useEffect(() => {
     driveFolderId: appSettings.driveFolderId || '',
     driveFreq: appSettings.driveFreq || 'weekly',
   });
-}, [appSettings?.id, appSettings?.businessName, appSettings?.showBusinessNameOnDocs, appSettings?.showBusinessNameOnReports, appSettings?.backupFreq, appSettings?.githubFreq, appSettings?.driveScriptUrl, appSettings?.driveFolderId, appSettings?.driveFreq]);
+}, [JSON.stringify(appSettings?.staffPrintNames || []), appSettings?.id, appSettings?.businessName, appSettings?.showBusinessNameOnDocs, appSettings?.showBusinessNameOnReports, appSettings?.backupFreq, appSettings?.githubFreq, appSettings?.driveScriptUrl, appSettings?.driveFolderId, appSettings?.driveFreq]);
 // Merged, not replaced. The form does not hold lastBackupAt or lastDriveBackupAt, so a
 // full write wiped them — which told the auto-backup it was overdue and set it running on
 // the next load, re-opening the very window in which it used to overwrite this save.
-const saveSettings = async () => { await saveToFirebase('appSettings', 'main', form, { merge: true }); showToast('Settings saved!'); };
+const saveSettings = async () => { await saveToFirebase('appSettings', 'main', { ...form, staffPrintNames: cleanPrintNames(form.staffPrintNames) }, { merge: true }); showToast('Settings saved!'); };
+// One row per sign-in name: the active users, and any login that already carries a label.
+const printNames = printNameRows({ staffPrintNames: form.staffPrintNames }, [...(appUsers || []).filter(u => u.active !== false).map(u => u.name), ...(form.staffPrintNames || []).map(r => r.login)]);
+const setPrintName = (login, name) => setForm(p => ({ ...p, staffPrintNames: printNames.map(r => (r.login === login ? { ...r, name } : r)) }));
 const downloadBackup = async () => {
   const backup = { exportedAt: new Date().toISOString(), collections: { app_users: appUsers, appSettings: appSettings ? [appSettings] : [], companies, products, customers, invoices, expenses, expenseCategories, payments, riders, transportCompanies, cities, areas, customerTypes, vehicleTypes } };
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -171,6 +177,20 @@ return (
         <button type="button" onClick={()=>setForm(p=>({...p,showBusinessNameOnReports:!p.showBusinessNameOnReports}))} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${form.showBusinessNameOnReports?'bg-kt-primary':'bg-kt-line'}`}><span className={`inline-block h-4 w-4 rounded-full bg-white  transition-transform ${form.showBusinessNameOnReports?'translate-x-6':'translate-x-1'}`}/></button>
       </div>
     </div>
+    {printNames.length > 0 && (
+      <div data-print-names="1" className="mt-5">
+        <div className="text-sm font-medium text-kt-ink">Names printed on invoices</div>
+        <p className="text-xs text-kt-muted mt-0.5 mb-3">An invoice prints &quot;by&quot; and the sign-in name of whoever made it. To print a different name for someone, type it here. Leave it empty to print the sign-in name. Signing in and reports are not affected.</p>
+        <div className="space-y-3">
+          {printNames.map(r => (
+            <div key={r.login}>
+              <label className={labelCls}>Signs in as <span className="text-kt-ink break-all">{r.login}</span></label>
+              <input className={inputCls} value={r.name} onChange={e => setPrintName(r.login, e.target.value)} placeholder={`Prints as: ${r.login}`} />
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
     <button type="submit" className="mt-5 w-full bg-kt-primary hover:bg-kt-primary/90 text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2">
       <Save size={15}/> Save Settings
     </button>
