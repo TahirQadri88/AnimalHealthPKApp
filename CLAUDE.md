@@ -159,7 +159,7 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
 - **The ledger is five columns: Date, Particulars, Dr, Cr, Balance** (`ledgerCols`). A single amount column marked
   Dr / Cr was tried and the owner could not read it. To fit 48 letters the year is left off the date when every entry
   is in one year, and each money column is one letter wider than its longest figure.
-- **Drawn blocks use the brand's faces**: EB Garamond 700 for the shop's name, DM Sans 700 / 500 for the rest, loaded by
+- **Drawn blocks use the brand's faces**: EB Garamond 700 for the two NAMES (shop and customer), DM Sans 700 / 500 for every label and figure (figures are never Garamond), loaded by
   `loadBlockFonts` with `FontFace` under names of their own. NOT through the app's stylesheet: an `@font-face` there
   would be copied into every A4/A5 Print window. Arial stands behind them if a file cannot be fetched.
 - **Headings are drawn, never the printer's letters reversed.** White-on-black printer text (`invert`) came out cramped
