@@ -9,7 +9,7 @@ import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
 import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
-import { drawBlock } from '../lib/thermalBlocks';
+import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 
 // Format: 'thermal' | 'a5' | 'a4'
@@ -730,6 +730,7 @@ const printDirect = async () => {
   // The words inside the two picture blocks cannot be read back from the bytes, so the measuring
   // tool (tools/ui-preview/direct-check.mjs) asks for the lines themselves. Unset in the app.
   if (typeof window.__ktDirectLines === 'function') window.__ktDirectLines(ops);
+  await loadBlockFonts();   // the brand's faces for the drawn blocks; Arial if they cannot be fetched
   const bytes = encodeReceipt(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
   const r = await bridgePrint(bytes, cfg.printer);
   if (r.ok) { showToast('Sent to the thermal printer'); return true; }
