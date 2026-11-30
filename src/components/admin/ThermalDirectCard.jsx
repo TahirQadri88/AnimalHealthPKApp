@@ -57,10 +57,10 @@ export const ThermalDirectCard = ({ showToast = () => {} }) => {
   const primary = `${base} border-kt-primary bg-kt-primary text-white hover:bg-kt-primary/90`;
   return (
     <div data-thermal-direct="1" className="bg-white rounded-xl p-5 border border-kt-line">
-      <h3 className="font-semibold text-kt-ink text-base mb-1 flex items-center gap-2"><Printer size={16} strokeWidth={1.5} /> Sharp thermal printing (test)</h3>
+      <h3 className="font-semibold text-kt-ink text-base mb-1 flex items-center gap-2"><Printer size={16} strokeWidth={1.5} /> Sharp thermal printing</h3>
       <p className="text-sm text-kt-sub mb-4">
         Prints receipts straight to the thermal printer, in the printer&apos;s own letters, the way the old software did.
-        It needs a small helper on the Windows computer the printer is plugged into. This is a test: your receipts print as before until you choose otherwise.
+        It needs a small helper on the Windows computer the printer is plugged into. Your receipts print as before until you switch it on below.
       </p>
 
       {status.checking && <p className="text-sm text-kt-sub">Looking for the print helper on this computer…</p>}
@@ -108,6 +108,15 @@ export const ThermalDirectCard = ({ showToast = () => {} }) => {
               </div>
               <p className="text-xs text-kt-sub">Print all three, then send a clear photo of them. The strip tells the true width of the paper the printer can reach; the two samples show which style is sharper on your printer.</p>
             </>
+          )}
+          {status.printers.length > 0 && (
+            <label className="flex items-start gap-3 p-3 rounded-lg border border-kt-line bg-kt-raised cursor-pointer">
+              <input type="checkbox" data-direct-switch="1" checked={!!cfg.enabled} onChange={e => update({ enabled: e.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-kt-primary" />
+              <span className="text-sm text-kt-ink">
+                <span className="font-medium block">Use sharp printing for thermal Print on this computer</span>
+                <span className="text-kt-sub">When on, the Print button on a thermal document sends the new sharp layout straight to the printer above. If the helper does not answer, it prints the usual way. Turn it off to go back at once.</span>
+              </span>
+            </label>
           )}
           {busy && <p className="text-sm text-kt-sub">Sending: {busy}…</p>}
           {last && <p className={`text-sm ${last.ok ? 'text-kt-green' : 'text-kt-red'}`}>{last.ok ? `${last.what}: sent to the printer.` : `${last.what}: ${last.error}`}</p>}

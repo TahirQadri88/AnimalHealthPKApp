@@ -1,0 +1,151 @@
+import { describe, it, expect } from 'vitest';
+import { buildThermalDoc, hasThermalDoc, COLS, SMALL_COLS } from './thermalDocs';
+import { previewReceipt, encodeReceipt } from './thermalText';
+import { splitDispatchLine } from './packaging';
+
+const LONG = 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer';
+const items = [
+  { name: 'Trifas Suspension 1 Litre', quantity: 2, price: 2850, unit: 'Bottle', unitsInBox: 12 },
+  { name: LONG, quantity: 12, price: 2400, unit: 'Bag' },
+  { name: 'Hepta Sef 1g Injection', quantity: 30, price: 0, isBonus: true, originalPrice: 150, unit: 'Vial', unitsInBox: 12 },
+];
+const base = {
+  docLabel: 'Invoice', showBizName: true, bizName: 'Khyber Traders', bizTagline: 'Wholesale Veterinary Pharmacy · Karachi', bizContact: '0335 2999006  ·  Karachi',
+  items, rows: [], showPrevBal: true, today: '30-Nov-26', fmtDate: (s) => String(s || ''),
+  getDispatchParts: (it) => splitDispatchLine({ quantity: it.quantity, unitsInBox: it.unitsInBox, unit: it.unit, name: it.name }),
+  unitLabelOf: (it) => it.unit || '',
+};
+const inv = { id: 'INV-8812', date: '03-Nov-26', customerName: 'Abdul Qadir Shan Cattle', salespersonName: 'Ghousia', vehicle: 'Rider', deliveryBilled: 400, discount: 100, total: 34800, receivedAmount: 20000, notes: 'Deliver before noon' };
+const doc = (over) => buildThermalDoc({ ...base, docType: 'invoice', data: inv, invoiceLedger: { prevBalance: 75250, received: 20000, netBalance: 90050 }, ...over });
+const text = (ops) => previewReceipt(ops).join('\n');
+// Every line as it is sent, with the width its letter allows.
+const flat = (ops) => ops.flatMap(o => (o.block ? flat(o.fallback) : [o]));
+const tooWide = (ops) => flat(ops).filter(o => {
+  const t = o.segs ? o.segs.map(x => x.text).join('') : o.text;
+  return t.length * (o.w || 1) > (o.small ? SMALL_COLS : COLS);
+});
+
+const ALL = {
+  invoice: () => doc(),
+  estimate: () => doc({ docType: 'estimate', docLabel: 'Price Estimate / Quotation' }),
+  creditnote: () => doc({ docType: 'creditnote', docLabel: 'Sales Return / Credit Note', data: { ...inv, id: 'CN-0042', total: 34500, originalInvoiceId: 'INV-8812', reason: 'Damaged in transit' }, creditLedger: { prevBalance: 90050, newBalance: 55550 } }),
+  dispatch: () => doc({ docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, driverName: 'Ali Raza', driverPhone: '0345-1112222', customerDetails: { contactPerson: 'Abdul Qadir', phone: '0300-1234567', address1: 'Shop 12, Main Bazaar, Landhi Industrial Area, Karachi', map1: 'maps.example/abc' } } }),
+  receipt: () => doc({ docType: 'receipt', docLabel: 'Payment Receipt', data: { id: 'REC-0101', date: '28-Oct-26', customerName: 'Abdul Qadir Shan Cattle', receivedAmount: 30000, discount: 250, totalCredit: 30250, prevBalance: 105500, newBalance: 75250, note: 'Cash' } }),
+  ledger: () => doc({ docType: 'ledger', docLabel: 'Account Statement', rows: [
+    { id: 'INV-8801', date: '20-Oct-26', desc: 'Sales Invoice', ref: 'INV-8801', debit: 47000, credit: 0, balance: 105250, deliveryBilled: 400, lineItems: [{ name: LONG, qty: 12, price: 2400, subtotal: 28800 }, { name: 'Hepta Sef', qty: 3, isBonus: true }] },
+    { id: 'REC-0101', date: '28-Oct-26', desc: 'Payment Received', debit: 0, credit: 30000, balance: 75250 },
+  ], data: { customerName: 'Abdul Qadir Shan Cattle', phone: '0300-1234567', dateRange: { start: '01-Oct-26', end: '05-Nov-26' }, openingBal: 58250, totalDebit: 47000, totalCredit: 30000, ledgerMode: 'detailed' } }),
+  aging: () => doc({ docType: 'report', docLabel: 'Receivables Aging', isAging: true, agingBuckets: [{ key: 'b0', label: 'Current (0-30)' }, { key: 'b90', label: '90+ days' }],
+    aging: { customerCount: 2, grandTotal: 125000, totals: { b0: 6500, b90: 118500 }, rows: [{ name: `${LONG} Dairy Farm`, totalOutstanding: 118500, oldestAgeDays: 182, phone: '0300-1234567', buckets: { b90: 118500 } }, { name: 'Al Shaheer Poultry', totalOutstanding: 6500, oldestAgeDays: 12, buckets: { b0: 6500 } }] },
+    data: { title: 'Receivables Aging', view: 'Aging', dateFilter: 'As at 05-Nov-26', generatedOn: '05-Nov-26', appliedFilters: { scope: 'All buckets' } } }),
+};
+
+describe('direct thermal documents', () => {
+  Object.entries(ALL).forEach(([name, make]) => {
+    it(`${name}: fits the printer's grid, says nothing broken, and encodes`, () => {
+      const ops = make();
+      expect(tooWide(ops)).toEqual([]);
+      expect(text(ops)).not.toMatch(/undefined|NaN|\[object|null/);
+      expect(text(ops)).not.toMatch(/[^\x20-\x7e\n]/);
+      const bytes = encodeReceipt(ops);
+      expect(bytes.length).toBeGreaterThan(200);
+      expect([...bytes.slice(-4)]).toEqual([0x1d, 0x56, 0x42, 0x00]);
+    });
+  });
+
+  it('invoice: the rows and figures of the screen document, in its order', () => {
+    const t = text(doc());
+    const order = ['Items Subtotal', 'Delivery (Rider)', 'Discount', 'Current Bill', 'Previous Balance', 'Subtotal', 'Payment Received', 'NET BALANCE', 'Bonus Savings'];
+    const at = order.map(l => t.search(new RegExp(`^ ?${l.replace(/[()]/g, '\\$&')}`, 'm')));
+    expect(at.every(i => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    ['Rs. 34,500', 'Rs. 400', '- Rs. 100', 'Rs. 34,800', 'Rs. 75,250', 'Rs. 110,050', '- Rs. 20,000', 'Rs. 90,050', 'Rs. 4,500'].forEach(f => expect(t).toContain(f));
+    expect(t).toContain('Total SKUs: 3');
+    expect(t).toContain('44 units');
+    expect(t).toMatch(/Hepta Sef 1g Injection\s+30\s+Free\s+-/);
+    expect(t).toContain('By: Ghousia');
+    expect(t).toContain('Deliver before noon');
+  });
+
+  it('invoice on Bill Only: no previous balance, and the bar is bill less cash', () => {
+    const t = text(doc({ showPrevBal: false }));
+    expect(t).not.toContain('Previous Balance');
+    expect(t).toContain('Rs. 14,800');
+    expect(t).not.toContain('Rs. 90,050');
+  });
+
+  it('the long product name wraps under itself and keeps its figures on the first line', () => {
+    const lines = previewReceipt(doc());
+    const first = lines.findIndex(l => l.startsWith('MILK POWDER 20KG'));
+    expect(lines[first]).toMatch(/12\s+2,400\s+28,800$/);
+    expect(lines.slice(first, first + 5).join(' ')).toContain('Calf Milk Replacer');
+  });
+
+  it('business name hidden: no masthead, and the name appears nowhere', () => {
+    const ops = doc({ showBizName: false });
+    expect(ops.some(o => o.block?.kind === 'masthead')).toBe(false);
+    expect(text(ops)).not.toContain('Khyber');
+  });
+
+  it('the masthead and the balance are picture blocks with plain lines behind them', () => {
+    const ops = doc();
+    const blocks = ops.filter(o => o.block);
+    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'bar']);
+    expect(blocks[1].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
+    blocks.forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
+    // drawn when the browser can, plain letters when it cannot
+    const drawn = encodeReceipt(ops, { drawBlock: () => ({ bits: new Uint8Array(72 * 8), width: 576, height: 8 }) });
+    expect(drawn.join(',')).toContain([0x1d, 0x76, 0x30, 0x00, 72, 0, 8, 0].join(','));
+    expect(encodeReceipt(ops, { drawBlock: () => { throw new Error('no canvas'); } }).length).toBe(encodeReceipt(ops).length);
+  });
+
+  it('dispatch: no prices, packs and loose worked out per line, and the totals add up', () => {
+    const t = text(ALL.dispatch());
+    expect(t).not.toMatch(/Rs\.|2,850|2,400|Amount|Rate/);
+    expect(t).toMatch(/Trifas Suspension 1 Litre\s+2 Bottle/);
+    expect(t).toMatch(/2 Packs \+ 6 Loose/);              // 30 vials in boxes of 12
+    expect(t).toContain('Total SKUs: 3');
+    expect(t).toContain('44 units total');
+    expect(t).toMatch(/2 Packs\s+12 Bags\s+8 Loose/);     // 2 loose bottles + 6 loose vials
+    expect(t).toContain('Rider / Driver');
+    expect(t).toContain('Shop 12, Main Bazaar, Landhi');
+    expect(t).not.toContain('Transport Co');
+  });
+
+  it('dispatch by courier: the consignment number and who booked it', () => {
+    const d = ALL.dispatch();
+    const t = text(buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, vehicle: 'Daewoo Cargo', transportCompany: 'Daewoo', biltyNumber: 'BL-99812', driverName: 'Ali' } }));
+    expect(d.length).toBeGreaterThan(10);
+    expect(t).toMatch(/Consignment No\s+BL-99812/);
+    expect(t).toMatch(/Booked By\s+Ali/);
+  });
+
+  it('ledger: closing balance is opening + debit - credit, detail lines only in detailed mode', () => {
+    const t = text(ALL.ledger());
+    expect(t).toContain('Rs. 75,250');
+    expect(t).toMatch(/47,000\s+-\s+105,250/);
+    expect(t).toContain('x12 @ Rs.2,400');
+    expect(t).toContain('FREE');
+    const simple = ALL.ledger; // same data, simple mode
+    const s = text(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [{ date: '20-Oct-26', desc: 'Sales Invoice', debit: 47000, balance: 105250, lineItems: [{ name: 'X', qty: 1, price: 5, subtotal: 5 }] }], data: { customerName: 'A', openingBal: 58250, totalDebit: 47000, totalCredit: 0 } }));
+    expect(simple).toBeTypeOf('function');
+    expect(s).not.toContain('@ Rs.');
+    expect(s).toContain('Rs. 105,250');
+  });
+
+  it('receipt and aging carry their figures', () => {
+    const r = text(ALL.receipt());
+    ['Rs. 30,000', 'Rs. 105,500', '- Rs. 250', '- Rs. 30,250', 'Rs. 75,250'].forEach(f => expect(r).toContain(f));
+    const a = text(ALL.aging());
+    ['Rs.118,500', 'Rs.6,500', 'Rs.125,000', 'TOTAL OUTSTANDING (2)', 'oldest 182d - 0300-1234567'].forEach(f => expect(a).toContain(f));
+    expect(a.match(/Receivables Aging/gi).length).toBe(1);
+  });
+
+  it('only documents the thermal roll offers have a direct layout', () => {
+    expect(hasThermalDoc('invoice')).toBe(true);
+    expect(hasThermalDoc('report', true)).toBe(true);
+    expect(hasThermalDoc('report', false)).toBe(false);
+    expect(buildThermalDoc({ ...base, docType: 'report', isAging: false, data: {} })).toBe(null);
+    expect(buildThermalDoc({ ...base, docType: 'invoice', data: null })).toBe(null);
+  });
+});

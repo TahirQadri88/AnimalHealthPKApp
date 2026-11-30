@@ -128,26 +128,35 @@ saw it, because the sample names were short. `tools/ui-preview/sample-data.js` n
 
 ---
 
-## Sharp thermal printing: a second, direct route (step 1 of 2, unproven on paper)
+## Sharp thermal printing: a second, direct route beside the browser's
 
 Browser thermal prints are soft because of the route, not the CSS: the browser hands Windows a drawn page and the
 driver turns grey-edged web letters into coarse dots, resizing on the way. The shop's old software sent the printer
 its own language (ESC/POS), so the printer drew every letter with its built-in 12x24-dot font. This route does the same.
 
+- **Measured on the shop's BC-85AC (2026-11-30):** by this route the head prints the full **48 characters / 576 dots**,
+  wider than the 68mm the driver route reaches. The small letter (font B, 64 to a line) is readable but small: fine print only.
 - `public/print-bridge/KhyberPrintBridge-Setup.bat`: one file, a batch header plus an embedded PowerShell helper. It
   installs to `%LOCALAPPDATA%\KhyberPrintBridge`, starts with Windows, listens on `127.0.0.1:17777` only, answers only
-  the app's origins, and passes bytes to an installed printer through the RAW spooler. **Written without a Windows
-  machine: never run here.** Bump `$Version` and the `?v=` on the download link together.
-- `lib/escpos.js` (bytes), `lib/thermalText.js` (a receipt on the character grid), `lib/printBridge.js` (talks to the
-  helper; settings live in localStorage, per computer), `lib/thermalTest.js` (calibration strip, sample receipt).
-- `components/admin/ThermalDirectCard.jsx` in Admin > Settings prints three test pieces. **Nothing in `PrintView`
-  changed**: receipts print exactly as before, and both thermal locks are identical.
-- `node tools/ui-preview/escpos-preview.mjs job.bin out.png` draws a job one pixel per dot. Positions are exact; the
-  letter shapes are a stand-in, so it shows layout and spill (red letters = past the print area), not sharpness.
-- `public/sw.js` must keep skipping `127.0.0.1:17777`, or its cache-first rule would cache the helper's status.
-
-The 68mm rule above was measured THROUGH the driver. The raw width is not known yet: the calibration strip measures it
-(`cols`, `leftDots`, `widthDots`). Do not point the Print button at this route until that strip has been printed and read.
+  the app's origins, and passes bytes to an installed printer through the RAW spooler. Proven on the owner's PC, never
+  run here. Bump `$Version` and the `?v=` on the download link together. `public/sw.js` must keep skipping its address.
+- `lib/escpos.js` (bytes), `lib/thermalText.js` (lines: one style, mixed `segs`, `small`, or a picture `block` with
+  plain `fallback` lines), `lib/thermalDocs.js` (every thermal document on the 48-letter grid), `lib/thermalBlocks.js`
+  (the two picture blocks: masthead and the black balance bar, one pixel per dot), `lib/printBridge.js` (the helper;
+  settings in localStorage, per computer).
+- **`PrintView` changed in `handlePrint` only.** With the switch on (Admin > Settings, off by default) thermal Print
+  calls `printDirect`; on any failure it falls through to `printInBrowser`, the old body unchanged. The document's
+  markup and `buildHtmlDoc` take no part, so both thermal locks stay identical. `thermalDocs` computes no figure of its
+  own that the preview computes differently: PrintView hands over `getInvoiceLedger()`, `safeItems`, `getDispatchParts`.
+- **`node tools/ui-preview/direct-check.mjs [outDir]`** presses the real Print button for every thermal document with a
+  stand-in helper and fails when a figure on screen is missing from the paper, a line is wider than the head, Print
+  sends anything but one job, or a stopped helper does not fall back. Proven by leaving Previous Balance off (3 failures).
+  `node tools/ui-preview/escpos-preview.mjs job.bin out.png` draws a job dot for dot: layout is exact, letter shapes are
+  a stand-in, red letters are past the print area.
+- The on-screen thermal preview is still the old layout (it is locked). The paper is the new one. A new thermal
+  document type needs a builder in `thermalDocs.js`, or it prints the old way (`hasThermalDoc`).
+- The helper answers only the live site, so this route cannot be tried on paper from a trial branch: ship behind the
+  switch, then print.
 
 ---
 

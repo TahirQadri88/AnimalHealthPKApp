@@ -10,8 +10,8 @@ import { escpos, toPrinterText } from './escpos';
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 export const money = (v) => Math.round(num(v)).toLocaleString('en-US');
-const padR = (s, w) => (s.length >= w ? s.slice(0, w) : s + ' '.repeat(w - s.length));
-const padL = (s, w) => (s.length >= w ? s.slice(-w) : ' '.repeat(w - s.length) + s);
+export const padR = (s, w) => (s.length >= w ? s.slice(0, w) : s + ' '.repeat(w - s.length));
+export const padL = (s, w) => (s.length >= w ? s.slice(-w) : ' '.repeat(w - s.length) + s);
 
 /** Break text into lines of at most `width` characters, on spaces where it can. */
 export const wrap = (text, width) => {
@@ -97,24 +97,48 @@ export const layoutReceipt = (m, cols = 48) => {
   return ops;
 };
 
+// A line is one of:
+//   { text, align, bold, w, h, invert, small }   one style for the whole line
+//   { segs: [{ text, bold, h, invert }], small }  several styles on one line (a bold figure after a plain name)
+//   { block: {...}, fallback: [lines] }           a designed block the browser draws as a picture;
+//                                                 where it cannot be drawn, the fallback lines print instead
+// `small` is the printer's small letter (9 dots wide, 64 to a line): fine print only.
+const lineText = (o) => toPrinterText(o.segs ? o.segs.map(x => x.text).join('') : o.text);
+
 /** The same lines as plain text (double-width lines shown spaced out), for tests and previews. */
-export const previewReceipt = (ops) => ops.map(o => {
-  const t = toPrinterText(o.text);
-  return (o.w || 1) > 1 ? t.split('').join(' ') : t;
+export const previewReceipt = (ops) => ops.flatMap(o => {
+  if (o.block) return previewReceipt(o.fallback || []);
+  const t = lineText(o);
+  return [(o.w || 1) > 1 ? t.split('').join(' ') : t];
 });
 
 /**
  * Lines to printer bytes.
- * @param {{leftDots?: number, widthDots?: number, cut?: boolean}} cfg the printable area in dots, when calibrated
+ * @param {{leftDots?: number, widthDots?: number, cut?: boolean, drawBlock?: Function}} cfg the printable
+ *   area in dots, when calibrated; drawBlock(block) returns { bits, width, height } or null
  */
-export const encodeReceipt = (ops, { leftDots = 0, widthDots = 0, cut = true } = {}) => {
+export const encodeReceipt = (ops, { leftDots = 0, widthDots = 0, cut = true, drawBlock = null } = {}) => {
   const job = escpos().init();
   if (widthDots > 0) job.area(leftDots, widthDots);
   job.font('A');
-  ops.forEach(o => {
-    job.align(o.align || 'left').bold(!!o.bold).size(o.w || 1, o.h || 1).invert(!!o.invert).line(o.text);
-  });
-  job.align('left').bold(false).size(1, 1).invert(false).feed(3);
+  const put = (o) => {
+    if (o.block) {
+      let pic = null;
+      try { pic = drawBlock ? drawBlock(o.block) : null; } catch { pic = null; }
+      if (!pic) { (o.fallback || []).forEach(put); return; }
+      job.align('left').bold(false).size(1, 1).invert(false).raster(pic.bits, pic.width, pic.height);
+      return;
+    }
+    job.font(o.small ? 'B' : 'A').align(o.align || 'left');
+    if (o.segs) {
+      o.segs.forEach(x => job.bold(!!x.bold).size(1, x.h || 1).invert(!!x.invert).text(x.text));
+      job.feed(1);
+    } else {
+      job.bold(!!o.bold).size(o.w || 1, o.h || 1).invert(!!o.invert).line(o.text);
+    }
+  };
+  ops.forEach(put);
+  job.font('A').align('left').bold(false).size(1, 1).invert(false).feed(3);
   if (cut) job.cut();
   return job.bytes();
 };
