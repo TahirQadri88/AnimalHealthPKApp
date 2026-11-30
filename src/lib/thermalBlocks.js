@@ -99,10 +99,12 @@ const drawBar = (g, b, W, measureOnly) => {
   return H + 4;
 };
 
-// The customer's name: heavy letters at normal proportions, on up to three lines.
+// The customer's name, in the same face as the shop's: the two names on a receipt are the serif, every
+// label and figure is the sans. A little larger than a sans would need, because Garamond's thin strokes
+// are the first thing a one-bit head loses.
 const drawName = (g, b, W, measureOnly) => {
-  const PX = 34, LINE = 40;
-  g.font = `700 ${PX}px ${SANS}`;
+  const PX = 40, LINE = 44;
+  g.font = `700 ${PX}px ${SERIF}`;
   const words = String(b.text || '').trim().split(/\s+/).filter(Boolean);
   const lines = []; let cur = '';
   words.forEach(w => {
@@ -115,8 +117,8 @@ const drawName = (g, b, W, measureOnly) => {
     g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'top';
     shown.forEach((line, i) => {
       // One word wider than the paper is shrunk to fit, never cut.
-      fit(g, line, '700', W - 4, PX, 16);
-      g.fillText(line, 0, 4 + i * LINE);
+      fit(g, line, '700', W - 4, PX, 16, SERIF);
+      g.fillText(line, 0, 2 + i * LINE);
     });
   }
   return 4 + shown.length * LINE + 2;
