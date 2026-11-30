@@ -5,6 +5,7 @@
 // Browser only (it needs a canvas). Where it cannot draw, encodeReceipt prints the block's plain
 // fallback lines instead, so a receipt never fails for want of a picture.
 import { packBits } from './escpos';
+import { qrMatrix, qrCell } from './mapLink';
 import sans500 from '@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2?url';
 import sans700 from '@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2?url';
 import serif700 from '@fontsource/eb-garamond/files/eb-garamond-latin-700-normal.woff2?url';
@@ -149,7 +150,30 @@ const drawAmount = (g, b, W, measureOnly) => {
   return H;
 };
 
-const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount };
+// A code to scan (the customer's map location on a dispatch note), with what it is for beside it.
+// Whole dots only: each square is `cell` printer dots, so every edge lands on a dot.
+const drawQr = (g, b, W, measureOnly) => {
+  const m = qrMatrix(b.text);
+  if (!m) return 0;
+  const cell = qrCell(m.size), side = m.size * cell, pad = 2 * cell, x0 = 4 * cell;
+  if (!measureOnly) {
+    g.fillStyle = '#000';
+    for (let r = 0; r < m.size; r++) for (let c = 0; c < m.size; c++) if (m.dark(r, c)) g.fillRect(x0 + c * cell, pad + r * cell, cell, cell);
+    const left = x0 + side + 4 * cell + 8, room = W - left - 8;
+    if (room >= 140) {
+      const words = String(b.caption || '').toUpperCase().split(/\s+/).filter(Boolean);
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 26px ${SANS}`;
+      const lines = []; let cur = '';
+      words.forEach(w => { const next = cur ? `${cur} ${w}` : w; if (cur && g.measureText(next).width > room) { lines.push(cur); cur = w; } else cur = next; });
+      if (cur) lines.push(cur);
+      const top = pad + side / 2 - (lines.length - 1) * 16;
+      lines.forEach((line, i) => g.fillText(line, left, top + i * 32));
+    }
+  }
+  return side + pad * 2;
+};
+
+const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };
 
 /** @returns {{bits: Uint8Array, width: number, height: number}|null} */
 export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'undefined' ? document : null) => {
@@ -157,6 +181,7 @@ export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'u
   if (!draw || !doc) return null;
   const probe = doc.createElement('canvas').getContext('2d');
   const height = Math.ceil(draw(probe, block, width, true));
+  if (!(height > 0)) return null;
   const canvas = doc.createElement('canvas'); canvas.width = width; canvas.height = height;
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff'; g.fillRect(0, 0, width, height);

@@ -104,17 +104,60 @@ describe('direct thermal documents', () => {
     expect(encodeReceipt(ops, { drawBlock: () => { throw new Error('no canvas'); } }).length).toBe(encodeReceipt(ops).length);
   });
 
-  it('dispatch: no prices, packs and loose worked out per line, and the totals add up', () => {
-    const t = text(ALL.dispatch());
+  it('dispatch: item, quantity and unit in their own columns, no prices, packs under the line, totals add up', () => {
+    const ops = ALL.dispatch();
+    const lines = previewReceipt(ops), t = lines.join('\n');
     expect(t).not.toMatch(/Rs\.|2,850|2,400|Amount|Rate/);
-    expect(t).toMatch(/Trifas Suspension 1 Litre\s+2 Bottle/);
-    expect(t).toMatch(/2 Packs \+ 6 Loose/);              // 30 vials in boxes of 12
-    expect(t).toContain('Total SKUs: 3');
-    expect(t).toContain('44 units total');
-    expect(t).toMatch(/2 Packs\s+12 Bags\s+8 Loose/);     // 2 loose bottles + 6 loose vials
+    const head = lines.find(l => l.startsWith('Item'));
+    const qtyEnd = head.indexOf('Qty') + 3;                       // every quantity ends on this letter
+    expect(head.slice(qtyEnd)).toBe(' Unit');
+    const row = (start) => lines.find(l => l.startsWith(start));
+    expect(row('Trifas').slice(0, qtyEnd)).toMatch(/ 2$/);
+    expect(row('Trifas').slice(qtyEnd)).toBe(' Bottle');
+    expect(row('Hepta Sef').slice(0, qtyEnd)).toMatch(/ 30$/);
+    expect(row('MILK POWDER').slice(0, qtyEnd)).toMatch(/ 12$/);
+    expect(t).toMatch(/2 Packs \+ 6 Loose$/m);                    // 30 vials in boxes of 12
+    expect(t).toContain('Calf Milk Replacer');                    // the long name still wraps in full
+    expect(t).toMatch(/^Total SKUs: 3\s+44 units total$/m);
+    expect(t).toMatch(/2 Packs\s+12 Bags\s+8 Loose$/m);           // 2 loose bottles + 6 loose vials
     expect(t).toContain('Rider / Driver');
     expect(t).toContain('Shop 12, Main Bazaar, Landhi');
     expect(t).not.toContain('Transport Co');
+    // nothing in the printer's tall letters, and no web address
+    expect(ops.filter(o => !o.block && (o.h === 2 || (o.segs || []).some(x => x.h === 2)))).toEqual([]);
+    expect(t).not.toMatch(/maps\.|https?:|www\./i);
+  });
+
+  it('dispatch: a unit that starts with a number never runs into the quantity; no unit leaves the column empty', () => {
+    const own = [
+      { name: 'Enroqine Forte 50ml China', quantity: 2, unit: '50ml Vial' },
+      { name: 'PestDoll S 100 with Diluent', quantity: 1, unit: '1 Set' },
+      { name: 'Dalmazene 10ml', quantity: 3, unit: '' },
+      { name: 'Sulpha Star', quantity: 4, unit: 'A very long unit description' },
+    ];
+    const lines = previewReceipt(buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', items: own, data: { ...inv } }));
+    const qtyEnd = lines.find(l => l.startsWith('Item')).indexOf('Qty') + 3;
+    const cut = (start) => { const l = lines.find(x => x.startsWith(start)); return [l.slice(0, qtyEnd).trimEnd().split(/\s+/).pop(), l.slice(qtyEnd)]; };
+    expect(cut('Enroqine')).toEqual(['2', ' 50ml Vial']);
+    expect(cut('PestDoll')).toEqual(['1', ' 1 Set']);
+    expect(cut('Dalmazene')).toEqual(['3', '']);
+    expect(cut('Sulpha')).toEqual(['4', ' A very long ']);          // the unit is cut, never the quantity
+    lines.forEach(l => expect(l.length).toBeLessThanOrEqual(64));
+  });
+
+  it('dispatch: a saved map link becomes a code to scan, never letters; no link, no code', () => {
+    const withMap = (map1) => buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, customerDetails: { address1: 'A-75 Gulistan-e-Jauhar', map1 } } });
+    const ops = withMap('https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825&g_st=ipc');
+    const qr = ops.filter(o => o.block?.kind === 'qr');
+    expect(qr).toHaveLength(1);
+    expect(qr[0].block.text).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
+    expect(qr[0].fallback).toEqual([]);
+    expect(text(ops)).not.toMatch(/maps\.|https?:|94284475/i);
+    expect(ops.findIndex(o => o.block?.kind === 'qr')).toBeLessThan(ops.findIndex(o => (o.text || '').startsWith('Method')));
+    ['', undefined, 'Near the big mosque'].forEach(v => expect(withMap(v).some(o => o.block?.kind === 'qr')).toBe(false));
+    // the second address carries its own link
+    const second = buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, deliveryAddressKey: 'address2', customerDetails: { address1: 'A', map1: 'https://a.test/?q=1.5,2.5', address2: 'B', map2: 'https://b.test/?q=3.5,4.5' } } });
+    expect(second.find(o => o.block?.kind === 'qr').block.text).toBe('https://maps.google.com/?q=3.5,4.5');
   });
 
   it('dispatch by courier: the consignment number and who booked it', () => {

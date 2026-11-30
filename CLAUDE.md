@@ -159,6 +159,14 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
 - **The ledger is five columns: Date, Particulars, Dr, Cr, Balance** (`ledgerCols`). A single amount column marked
   Dr / Cr was tried and the owner could not read it. To fit 48 letters the year is left off the date when every entry
   is in one year, and each money column is one letter wider than its longest figure.
+- **The dispatch note is three columns at normal height: Item, Qty (bold), Unit.** Tall quantities (`h: 2`) printed thin
+  and stretched and left each name sitting low. The quantity has a column to itself because real units start with a
+  number ("100ml Vial", "1 Set") and "1 100ml Vial" read as nonsense. The map link is not printed: three lines nobody
+  can type, and a web address on a document. Nothing on any document uses the printer's tall letters any more.
+- **The map link goes as a QR code** (`lib/mapLink.js`, the `qr` block; `qrcode-generator` is the one dependency this
+  route added). `scanTarget` cuts a share link down to its coordinates so the code stays coarse (33 squares, 6 dots
+  each, about 25mm); the block has NO plain-letter fallback, on purpose. `mapLink.test.js` reads the code back with a
+  scanner (`jsqr`, dev only). Drawn as a picture rather than the printer's own QR command, which not every printer has.
 - **Drawn blocks use the brand's faces**: EB Garamond 700 for the two NAMES (shop and customer), DM Sans 700 / 500 for every label and figure (figures are never Garamond), loaded by
   `loadBlockFonts` with `FontFace` under names of their own. NOT through the app's stylesheet: an `@font-face` there
   would be copied into every A4/A5 Print window. Arial stands behind them if a file cannot be fetched.

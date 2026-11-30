@@ -8,6 +8,7 @@
 // enriched items, pack split), so the paper cannot disagree with the preview. Nothing is computed
 // here that the preview computes differently; tools/ui-preview/direct-check.mjs compares the two.
 import { wrap, twoCol, padL, padR } from './thermalText';
+import { scanTarget } from './mapLink';
 
 export const COLS = 48;
 export const SMALL_COLS = 64;
@@ -21,7 +22,9 @@ const plain = (t) => String(t ?? '').replace(/\s*·\s*/g, ' - ');
 const centre = (t, w = COLS) => { const s = String(t).slice(0, w); const l = Math.floor((w - s.length) / 2); return padR(' '.repeat(l) + s, w); };
 
 const NAME_W = 25, QTY_W = 5, RATE_W = 8, AMT_W = 10;       // invoice, estimate, credit note
-const DNAME_W = 30, DQTY_W = COLS - DNAME_W;                 // dispatch note
+// Dispatch note: item | quantity | unit. The quantity has a column to itself, because units like
+// "100ml Vial" or "1 Set" begin with a number and "1 100ml Vial" read as nonsense on paper.
+const DNAME_W = 30, DQTY_W = 5, DUNIT_W = COLS - 30 - 5 - 1;
 
 const maker = () => {
   const ops = [];
@@ -157,9 +160,13 @@ const dispatch = (m, c) => {
   if (cd) {
     if (cd.contactPerson || cd.phone) m.para(`${cd.contactPerson || 'N/A'}${cd.phone ? ` - ${cd.phone}` : ''}`);
     const second = (d.deliveryAddressKey || 'address1') === 'address2';
-    const addr = second ? cd.address2 : cd.address1, map = second ? cd.map2 : cd.map1;
+    // The map link is never printed as letters: three lines nobody can type from paper, and a web
+    // address on a document. It goes as a code the rider scans. It has no plain-letter fallback on
+    // purpose: where the code cannot be drawn, nothing prints in its place.
+    const addr = second ? cd.address2 : cd.address1;
     if (addr) m.para(addr, { bold: true });
-    if (map) m.small(`Map: ${map}`);
+    const scan = scanTarget(second ? cd.map2 : cd.map1);
+    if (scan) m.ops.push({ block: { kind: 'qr', text: scan, caption: 'Scan for map location' }, fallback: [] });
   }
   m.rule();
   m.kv('Method', d.vehicle || 'N/A', { bold: true });
@@ -172,23 +179,27 @@ const dispatch = (m, c) => {
     if (d.driverPhone) m.kv('Phone', d.driverPhone);
   }
   m.rule();
-  m.add(padR('Item', DNAME_W) + padL('Qty / Pack', DQTY_W), { bold: true });
+  m.add(padR('Item', DNAME_W) + padL('Qty', DQTY_W) + ' Unit', { bold: true });
   m.rule();
   if (!items.length) m.add('No items');
   let units = 0, packs = 0, bags = 0, loose = 0;
   items.forEach(it => {
     const p = c.getDispatchParts(it);
     units += num(it.quantity); packs += p.boxes; bags += p.bags; loose += p.loose;
-    const unit = c.unitLabelOf(it);
-    let qty = `${p.qty}${unit ? ` ${unit}` : ''}`;
-    if (qty.length > DQTY_W - 1) qty = String(p.qty);
+    const unit = String(c.unitLabelOf(it) || '').slice(0, DUNIT_W);
     const name = wrap(`${it?.name || '-'}${it?.isBonus ? ' (Bonus)' : ''}`, DNAME_W);
-    const right = [];
-    if (p.uib > 1 && p.boxes > 0) right.push(`${p.boxes} ${p.boxes === 1 ? 'Pack' : 'Packs'}${p.loose > 0 ? ` + ${p.loose} Loose` : ''}`);
-    // The quantity in tall bold letters: it is what the person loading the vehicle reads.
-    m.segs([{ text: padR(name[0], DNAME_W) }, { text: padL(qty, DQTY_W), bold: true, h: 2 }]);
-    const rest = Math.max(name.length - 1, right.length);
-    for (let i = 0; i < rest; i++) m.segs([{ text: padR(name[i + 1] || '', DNAME_W) }, { text: padL(right[i] || '', DQTY_W), bold: true }]);
+    // Everything at normal height. The printer's tall letters came out thin and stretched on paper
+    // and left each name sitting low beside its quantity.
+    m.segs([{ text: padR(name[0], DNAME_W) }, { text: padL(String(p.qty), DQTY_W), bold: true }, { text: unit ? ` ${unit}` : '' }]);
+    const rest = name.slice(1);
+    const pack = p.uib > 1 && p.boxes > 0 ? `${p.boxes} ${p.boxes === 1 ? 'Pack' : 'Packs'}${p.loose > 0 ? ` + ${p.loose} Loose` : ''}` : '';
+    if (pack) {
+      // The pack split goes under the quantity, beside the name's next line when there is room for both.
+      const left = rest[0] || '';
+      if (left.length + 1 + pack.length <= COLS) { rest.shift(); m.segs([{ text: padR(left, COLS - pack.length) }, { text: pack, bold: true }]); }
+      else m.add(padL(pack, COLS), { bold: true });
+    }
+    rest.forEach(l => m.add(l));
   });
   m.rule();
   if (items.length) {
@@ -198,7 +209,7 @@ const dispatch = (m, c) => {
       if (packs > 0) parts.push(`${packs} ${packs === 1 ? 'Pack' : 'Packs'}`);
       if (bags > 0) parts.push(`${bags} ${bags === 1 ? 'Bag' : 'Bags'}`);
       if (loose > 0) parts.push(`${loose} Loose`);
-      m.add(padL(parts.join('   '), COLS), { bold: true, h: 2 });
+      m.add(padL(parts.join('   '), COLS), { bold: true });
     }
   }
   notes(m, c); returnPolicy(m, c);
