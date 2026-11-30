@@ -7,6 +7,10 @@ import { YELLOW, PASTURE, isBlockBackground } from './printTheme';
 import { preloadDocFonts, getDocFontCss, DOC_FONT_STACK, DOC_FONT_STACK_LIVE } from '../lib/docFonts';
 import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
+import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
+import { encodeReceipt } from '../lib/thermalText';
+import { drawBlock } from '../lib/thermalBlocks';
+import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 
 // Format: 'thermal' | 'a5' | 'a4'
 //
@@ -704,8 +708,50 @@ const handleIosPdf = async (mono) => {
   }
 };
 
+// ── Sharp thermal printing: straight to the printer, in its own letters ─────────────────
+// A second route beside the browser's, used only when it is switched on for THIS computer
+// (Admin > Settings) and the helper answers. The receipt is laid out afresh on the printer's
+// character grid from the figures already on screen (lib/thermalDocs.js); nothing in the
+// document's markup or in buildHtmlDoc takes part, so the measured browser route below is
+// untouched and remains the fallback for any failure.
+const directBusy = useRef(false);
+const printDirect = async () => {
+  const cfg = loadDirectSettings();
+  const rawUnit = (item) => findProduct(item)?.unit || item?.unit || '';
+  const ops = buildThermalDoc({
+    docType, docLabel, data, items: safeItems, rows: safeRows,
+    showBizName, bizName, bizTagline, bizContact, showPrevBal,
+    invoiceLedger: getInvoiceLedger(), creditLedger: getCreditNoteLedger(),
+    getDispatchParts, unitLabelOf: (item) => (isValidUnit(rawUnit(item)) ? rawUnit(item) : ''),
+    isAging, aging, agingBuckets,
+    fmtDate: (s) => formatDateDisp(s) || '', today: formatDateDisp(getLocalDateStr()),
+  });
+  if (!ops) return false;
+  // The words inside the two picture blocks cannot be read back from the bytes, so the measuring
+  // tool (tools/ui-preview/direct-check.mjs) asks for the lines themselves. Unset in the app.
+  if (typeof window.__ktDirectLines === 'function') window.__ktDirectLines(ops);
+  const bytes = encodeReceipt(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
+  const r = await bridgePrint(bytes, cfg.printer);
+  if (r.ok) { showToast('Sent to the thermal printer'); return true; }
+  showToast(`Sharp printing did not work (${r.error}) Printing the usual way.`, 'error');
+  return false;
+};
+
 const handlePrint = () => {
   if (!isThermal && isIOSDevice()) { handleIosPdf(true); return; }
+  if (isThermal && hasThermalDoc(docType, isAging)) {
+    const cfg = loadDirectSettings();
+    if (cfg.enabled && cfg.printer) {
+      if (directBusy.current) return;
+      directBusy.current = true;
+      printDirect().catch(() => false).then((ok) => { directBusy.current = false; if (!ok) printInBrowser(); });
+      return;
+    }
+  }
+  printInBrowser();
+};
+
+const printInBrowser = () => {
   const result = buildHtmlDoc(true);
   if (!result) { showToast('Document not found', 'error'); return; }
   const { html, docTitle } = result;
