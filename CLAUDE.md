@@ -153,6 +153,10 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
   sends anything but one job, or a stopped helper does not fall back. Proven by leaving Previous Balance off (3 failures).
   `node tools/ui-preview/escpos-preview.mjs job.bin out.png` draws a job dot for dot: layout is exact, letter shapes are
   a stand-in, red letters are past the print area.
+- **After the first real print (2026-11-30):** crisp, complete, bars edge to edge. Two refinements from the photo: a
+  ledger entry is ONE line (date, particulars, amount marked Dr or Cr, balance; `ledgerCols` gives the balance two more
+  letters once a statement reaches a million), and the customer's name is a drawn `name` block, because the printer's
+  double-height letters came out thin. Large black bars show faint streaks: the printer's heat, not the layout.
 - The on-screen thermal preview is still the old layout (it is locked). The paper is the new one. A new thermal
   document type needs a builder in `thermalDocs.js`, or it prints the old way (`hasThermalDoc`).
 - The helper answers only the live site, so this route cannot be tried on paper from a trial branch: ship behind the
