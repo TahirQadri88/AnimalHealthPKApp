@@ -33,6 +33,11 @@ const maker = () => {
     kv: (label, value, style = {}) => add(twoCol(label, value, COLS), style),
     small: (text, style = {}) => wrap(text, SMALL_COLS).forEach(l => add(l, { small: true, ...style })),
     segs: (segs, style = {}) => { ops.push({ segs, ...style }); },
+    // The customer's name, drawn in heavy letters; the printer's own bold where it cannot be drawn.
+    name: (text) => {
+      const t = String(text || 'Unknown');
+      ops.push({ block: { kind: 'name', text: t }, fallback: wrap(t, COLS).map(l => ({ text: l, bold: true })) });
+    },
     // The figure the reader is looking for, as a full-width black bar.
     bar: (label, value) => {
       ops.push({ block: { kind: 'bar', label, value }, fallback: [{ text: twoCol(` ${label}`, `${value} `, COLS), bold: true, h: 2, invert: true }] });
@@ -59,7 +64,7 @@ const footer = (m, c) => {
 const meta = (m, c) => {
   const d = c.data;
   m.kv(`No: ${d.id || '-'}`, c.fmtDate(d.date), { bold: true });
-  m.para(d.customerName || 'Unknown', { bold: true, h: 2 });
+  m.name(d.customerName);
   if (c.docType === 'invoice' && d.salespersonName) m.add(`By: ${d.salespersonName}`);
 };
 
@@ -208,13 +213,22 @@ const receipt = (m, c) => {
   m.bar('REMAINING BALANCE', rs(d.newBalance));
 };
 
-const LCOL = 16;   // three money columns under each ledger entry: Dr, Cr, Balance
+// A ledger entry is one line: date, particulars, the amount marked Dr or Cr, the running balance.
+// "Payment Received" is the commonest entry and is 16 letters, so the particulars column is 17 wide and
+// the balance 9: room for 999,999 with a space before it. A statement that reaches a million gives the
+// balance one more letter instead, taken from the particulars.
+const L_DATE = 10, L_AMT = 12;
+const ledgerCols = (rows, closing) => {
+  const big = [closing, ...rows.map(r => r.balance)].some(v => fig(v).length > 8);
+  const bal = big ? 11 : 9;
+  return { part: COLS - L_DATE - L_AMT - bal, bal };
+};
 const ledger = (m, c) => {
   const d = c.data, rows = c.rows;
   const simple = (d.ledgerMode || 'simple') === 'simple';
   const closing = num(d.openingBal) + num(d.totalDebit) - num(d.totalCredit);
   m.kv('Account Holder', c.today ? `Printed ${c.today}` : '');
-  m.para(d.customerName || 'Unknown', { bold: true, h: 2 });
+  m.name(d.customerName);
   if (d.phone) m.add(String(d.phone));
   m.add(`Period: ${c.fmtDate(d.dateRange?.start)} - ${c.fmtDate(d.dateRange?.end)}`);
   m.rule();
@@ -222,13 +236,24 @@ const ledger = (m, c) => {
   m.kv('Debit (Dr)', rs(d.totalDebit));
   m.kv('Credit (Cr)', rs(d.totalCredit));
   m.kv('Balance', rs(closing), { bold: true });
-  m.add(padR('Date      Particulars', COLS), { bold: true, invert: true });
-  m.add(padL('Dr', LCOL) + padL('Cr', LCOL) + padL('Bal', LCOL), { bold: true, invert: true });
+  const { part: L_PART, bal: L_BAL } = ledgerCols(rows, closing);
+  m.add(padR('Date', L_DATE) + padR('Particulars', L_PART) + padL('Amount', L_AMT) + padL('Balance', L_BAL), { bold: true, invert: true });
   if (!rows.length) m.add('No transactions in this period');
   rows.forEach(r => {
-    const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, COLS - 10);
-    m.add(padR(c.fmtDate(r.date), 10) + desc[0]);
-    desc.slice(1).forEach(l => m.add(' '.repeat(10) + l));
+    const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, L_PART - 1);
+    // One line per entry: the debit or the credit, marked. An entry carrying both (not a normal
+    // one) gets its second amount on a line of its own, so no figure is ever dropped.
+    const amounts = [];
+    if (num(r.debit) > 0) amounts.push(`${fig(r.debit)} Dr`);
+    if (num(r.credit) > 0) amounts.push(`${fig(r.credit)} Cr`);
+    if (!amounts.length) amounts.push('-');
+    const lines = Math.max(desc.length, amounts.length);
+    for (let i = 0; i < lines; i++) {
+      m.segs([
+        { text: padR(i === 0 ? c.fmtDate(r.date) : '', L_DATE) + padR(desc[i] || '', L_PART) + padL(amounts[i] || '', L_AMT) },
+        { text: padL(i === 0 ? fig(r.balance) : '', L_BAL), bold: true },
+      ]);
+    }
     if (!simple) {
       (r.lineItems || []).forEach(li => {
         // A long name wraps; the quantity, rate and subtotal are never the part that is cut.
@@ -239,15 +264,9 @@ const ledger = (m, c) => {
       });
       if (num(r.deliveryBilled) > 0) m.add(twoCol('  + Delivery', `Rs.${fig(r.deliveryBilled)}`, SMALL_COLS), { small: true });
     }
-    m.segs([
-      { text: padL(num(r.debit) > 0 ? fig(r.debit) : '-', LCOL) },
-      { text: padL(num(r.credit) > 0 ? fig(r.credit) : '-', LCOL) },
-      { text: padL(fig(r.balance), LCOL), bold: true },
-    ]);
   });
   m.rule();
-  m.add('Totals', { bold: true });
-  m.add(padL(fig(d.totalDebit), LCOL) + padL(fig(d.totalCredit), LCOL) + padL(fig(closing), LCOL), { bold: true });
+  m.kv('Totals', `${fig(d.totalDebit)} Dr   ${fig(d.totalCredit)} Cr`, { bold: true });
   m.bar('CLOSING BALANCE', rs(closing));
 };
 

@@ -1,5 +1,5 @@
-// The two designed blocks of a direct thermal receipt, drawn at exactly one pixel per printer dot
-// and sent as a picture: the masthead, and the black bar that carries the figure that matters.
+// The designed blocks of a direct thermal receipt, drawn at exactly one pixel per printer dot
+// and sent as a picture: the masthead, the customer's name, and the black bar that carries the figure that matters.
 // Everything else on the receipt is the printer's own letters (lib/thermalDocs.js).
 //
 // Browser only (it needs a canvas). Where it cannot draw, encodeReceipt prints the block's plain
@@ -71,7 +71,30 @@ const drawBar = (g, b, W, measureOnly) => {
   return H + 4;
 };
 
-const DRAW = { masthead: drawMasthead, bar: drawBar };
+// The customer's name: heavy letters at normal proportions, on up to three lines.
+const drawName = (g, b, W, measureOnly) => {
+  const PX = 34, LINE = 40;
+  g.font = `bold ${PX}px ${FACE}`;
+  const words = String(b.text || '').trim().split(/\s+/).filter(Boolean);
+  const lines = []; let cur = '';
+  words.forEach(w => {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && g.measureText(next).width > W - 4) { lines.push(cur); cur = w; } else cur = next;
+  });
+  if (cur) lines.push(cur);
+  const shown = lines.slice(0, 3);
+  if (!measureOnly) {
+    g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'top';
+    shown.forEach((line, i) => {
+      // One word wider than the paper is shrunk to fit, never cut.
+      fit(g, line, 'bold', W - 4, PX, 16);
+      g.fillText(line, 0, 4 + i * LINE);
+    });
+  }
+  return 4 + shown.length * LINE + 2;
+};
+
+const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName };
 
 /** @returns {{bits: Uint8Array, width: number, height: number}|null} */
 export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'undefined' ? document : null) => {

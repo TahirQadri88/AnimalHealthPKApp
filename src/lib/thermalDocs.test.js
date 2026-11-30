@@ -90,8 +90,10 @@ describe('direct thermal documents', () => {
   it('the masthead and the balance are picture blocks with plain lines behind them', () => {
     const ops = doc();
     const blocks = ops.filter(o => o.block);
-    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'bar']);
-    expect(blocks[1].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
+    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'name', 'bar']);
+    expect(blocks[1].block.text).toBe('Abdul Qadir Shan Cattle');
+    expect(blocks[1].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
+    expect(blocks[2].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
     blocks.forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
     // drawn when the browser can, plain letters when it cannot
     const drawn = encodeReceipt(ops, { drawBlock: () => ({ bits: new Uint8Array(72 * 8), width: 576, height: 8 }) });
@@ -123,7 +125,11 @@ describe('direct thermal documents', () => {
   it('ledger: closing balance is opening + debit - credit, detail lines only in detailed mode', () => {
     const t = text(ALL.ledger());
     expect(t).toContain('Rs. 75,250');
-    expect(t).toMatch(/47,000\s+-\s+105,250/);
+    // one line per entry: date, particulars, the amount marked, the running balance
+    expect(t).toMatch(/^20-Oct-26 Sales Invoice\s+47,000 Dr\s+105,250$/m);
+    expect(t).toMatch(/^28-Oct-26 Payment Received\s+30,000 Cr\s+75,250$/m);
+    expect(t).toMatch(/^Totals\s+47,000 Dr {3}30,000 Cr$/m);
+    expect(t).not.toMatch(/^\s+-\s+-/m);
     expect(t).toContain('x12 @ Rs.2,400');
     expect(t).toContain('FREE');
     const simple = ALL.ledger; // same data, simple mode
@@ -131,6 +137,28 @@ describe('direct thermal documents', () => {
     expect(simple).toBeTypeOf('function');
     expect(s).not.toContain('@ Rs.');
     expect(s).toContain('Rs. 105,250');
+  });
+
+  it('ledger: an entry with both a debit and a credit keeps both, and one with neither still shows its balance', () => {
+    const t = text(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [
+      { date: '01-Nov-26', desc: 'Adjustment', debit: 1200, credit: 300, balance: 900 },
+      { date: '02-Nov-26', desc: 'Opening note', balance: 900 },
+    ], data: { customerName: 'A', openingBal: 0, totalDebit: 1200, totalCredit: 300 } }));
+    expect(t).toMatch(/^01-Nov-26 Adjustment\s+1,200 Dr\s+900$/m);
+    expect(t).toMatch(/^\s+300 Cr\s*$/m);
+    expect(t).toMatch(/^02-Nov-26 Opening note\s+-\s+900$/m);
+  });
+
+  it('ledger: long particulars wrap under themselves, and a balance over a million keeps a space before it', () => {
+    const lines = previewReceipt(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [
+      { date: '01-Nov-26', desc: 'Credit Note / Sales Return - Damaged in transit', credit: 2850, balance: 1250300 },
+      { date: '02-Nov-26', desc: 'Sales Invoice', debit: 9999999, balance: 11250299 },
+    ], data: { customerName: 'A', openingBal: 1253150, totalDebit: 9999999, totalCredit: 2850 } }));
+    const first = lines.findIndex(l => l.startsWith('01-Nov-26'));
+    expect(lines[first]).toMatch(/^01-Nov-26 Credit Note \/\s+2,850 Cr {2}1,250,300$/);
+    expect(lines[first + 1]).toMatch(/^\s{10}Sales Return -\s*$/);
+    expect(lines.find(l => l.startsWith('02-Nov-26'))).toMatch(/Sales Invoice\s+9,999,999 Dr 11,250,299$/);
+    lines.forEach(l => expect(l.length).toBeLessThanOrEqual(64));
   });
 
   it('receipt and aging carry their figures', () => {
