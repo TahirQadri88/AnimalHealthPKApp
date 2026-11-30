@@ -3,6 +3,7 @@
 // It knows the commands lib/escpos.js writes and stops on any other, so a new command cannot
 // pass unseen. The letters are a stand-in monospace face: positions are exact, letter shapes are not.
 import fs from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 const { chromium } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
 const [, , inFile, outFile, head = '576'] = process.argv;
