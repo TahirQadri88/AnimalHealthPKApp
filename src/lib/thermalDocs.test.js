@@ -90,10 +90,11 @@ describe('direct thermal documents', () => {
   it('the masthead and the balance are picture blocks with plain lines behind them', () => {
     const ops = doc();
     const blocks = ops.filter(o => o.block);
-    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'name', 'bar']);
-    expect(blocks[1].block.text).toBe('Abdul Qadir Shan Cattle');
-    expect(blocks[1].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
-    expect(blocks[2].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
+    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'title', 'name', 'bar']);
+    expect(blocks[1].block.text).toBe('INVOICE');
+    expect(blocks[2].block.text).toBe('Abdul Qadir Shan Cattle');
+    expect(blocks[2].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
+    expect(blocks[3].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
     blocks.forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
     // drawn when the browser can, plain letters when it cannot
     const drawn = encodeReceipt(ops, { drawBlock: () => ({ bits: new Uint8Array(72 * 8), width: 576, height: 8 }) });
@@ -163,6 +164,9 @@ describe('direct thermal documents', () => {
 
   it('receipt and aging carry their figures', () => {
     const r = text(ALL.receipt());
+    expect(ALL.receipt().find(o => o.block?.kind === 'amount').block).toEqual({ kind: 'amount', label: 'AMOUNT RECEIVED', value: 'Rs. 30,000' });
+    // no line is printed white on black any more: on paper the printer's reversed letters were cramped and streaky
+    Object.values(ALL).forEach(make => expect(flat(make()).filter(o => o.invert || (o.segs || []).some(x => x.invert)).every(o => o.h === 2)).toBe(true));
     ['Rs. 30,000', 'Rs. 105,500', '- Rs. 250', '- Rs. 30,250', 'Rs. 75,250'].forEach(f => expect(r).toContain(f));
     const a = text(ALL.aging());
     ['Rs.118,500', 'Rs.6,500', 'Rs.125,000', 'TOTAL OUTSTANDING (2)', 'oldest 182d - 0300-1234567'].forEach(f => expect(a).toContain(f));

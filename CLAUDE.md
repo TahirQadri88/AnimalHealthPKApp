@@ -157,6 +157,11 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
   ledger entry is ONE line (date, particulars, amount marked Dr or Cr, balance; `ledgerCols` gives the balance two more
   letters once a statement reaches a million), and the customer's name is a drawn `name` block, because the printer's
   double-height letters came out thin. Large black bars show faint streaks: the printer's heat, not the layout.
+- **Headings are drawn, never the printer's letters reversed.** White-on-black printer text (`invert`) came out cramped
+  and streaky on paper, and a title bar straight under the masthead's bar fought with it. The title is a `title` block
+  (spaced capitals between two rules) and the receipt's amount an `amount` block, both in the masthead's face. Column
+  headings are plain bold between rules. If GitHub's deploy step fails with "No artifacts named github-pages" and a
+  re-run then finds two, delete that run's artifacts and re-run it.
 - The on-screen thermal preview is still the old layout (it is locked). The paper is the new one. A new thermal
   document type needs a builder in `thermalDocs.js`, or it prints the old way (`hasThermalDoc`).
 - The helper answers only the live site, so this route cannot be tried on paper from a trial branch: ship behind the

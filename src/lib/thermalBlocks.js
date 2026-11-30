@@ -94,7 +94,30 @@ const drawName = (g, b, W, measureOnly) => {
   return 4 + shown.length * LINE + 2;
 };
 
-const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName };
+// The document's title: spaced capitals between two rules, in the masthead's face.
+const drawTitle = (g, b, W, measureOnly) => {
+  const H = 48;
+  if (measureOnly) return H;
+  const text = String(b.text || '').split('').join('\u200A');   // hair spaces: a little air between capitals
+  g.fillStyle = '#000'; g.fillRect(0, 2, W, 3); g.fillRect(0, H - 5, W, 3);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  fit(g, text, 'bold', W - 16, 28, 16);
+  g.fillText(text, W / 2, H / 2 + 1);
+  return H;
+};
+
+// One large figure under a small label, centred (the amount on a payment receipt).
+const drawAmount = (g, b, W, measureOnly) => {
+  const H = 96;
+  if (measureOnly) return H;
+  g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'top';
+  g.font = `bold 22px ${FACE}`; g.fillText(String(b.label || ''), W / 2, 6);
+  fit(g, String(b.value || ''), 'bold', W - 24, 56, 28);
+  g.fillText(String(b.value || ''), W / 2, 34);
+  return H;
+};
+
+const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount };
 
 /** @returns {{bits: Uint8Array, width: number, height: number}|null} */
 export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'undefined' ? document : null) => {

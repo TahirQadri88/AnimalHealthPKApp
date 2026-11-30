@@ -54,7 +54,13 @@ const masthead = (m, c) => {
   m.ops.push({ block: { kind: 'masthead', name: c.bizName, tagline: c.bizTagline || '', contact: c.bizContact || '' }, fallback });
 };
 
-const title = (m, c) => { m.add(centre(String(c.docLabel).toUpperCase()), { bold: true, invert: true }); };
+// The document's title, drawn in the masthead's face between two rules. It was the printer's own
+// letters reversed out of a black bar: on paper those came out cramped and streaky, and a second
+// black bar straight under the masthead's fought with it.
+const title = (m, c) => {
+  const text = String(c.docLabel).toUpperCase();
+  m.ops.push({ block: { kind: 'title', text }, fallback: [{ text: '='.repeat(COLS) }, { text: centre(text), bold: true }, { text: '='.repeat(COLS) }] });
+};
 
 const footer = (m, c) => {
   m.add('');
@@ -202,8 +208,11 @@ const receipt = (m, c) => {
   const d = c.data, disc = num(d.discount);
   meta(m, c);
   m.rule();
-  m.add('AMOUNT RECEIVED', { align: 'center', bold: true });
-  m.add(rs(d.receivedAmount), { align: 'center', bold: true, w: 2, h: 2 });
+  // The amount, drawn large: the printer's doubled letters are blocky at this size.
+  m.ops.push({ block: { kind: 'amount', label: 'AMOUNT RECEIVED', value: rs(d.receivedAmount) }, fallback: [
+    { text: 'AMOUNT RECEIVED', align: 'center', bold: true },
+    { text: rs(d.receivedAmount), align: 'center', bold: true, w: 2, h: 2 },
+  ] });
   if (disc > 0) m.add(`+ Round-off Discount: ${rs(disc)}`, { align: 'center' });
   if (d.note) wrap(d.note, COLS).forEach(l => m.add(l, { align: 'center' }));
   m.rule();
@@ -237,7 +246,9 @@ const ledger = (m, c) => {
   m.kv('Credit (Cr)', rs(d.totalCredit));
   m.kv('Balance', rs(closing), { bold: true });
   const { part: L_PART, bal: L_BAL } = ledgerCols(rows, closing);
-  m.add(padR('Date', L_DATE) + padR('Particulars', L_PART) + padL('Amount', L_AMT) + padL('Balance', L_BAL), { bold: true, invert: true });
+  m.rule();
+  m.add(padR('Date', L_DATE) + padR('Particulars', L_PART) + padL('Amount', L_AMT) + padL('Balance', L_BAL), { bold: true });
+  m.rule();
   if (!rows.length) m.add('No transactions in this period');
   rows.forEach(r => {
     const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, L_PART - 1);
