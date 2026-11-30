@@ -244,6 +244,11 @@ thermal byte for byte, then open the shared file on its own and check A4 and A5 
   there twice and Safari ignores it (a real file proved it). So that print is a short notice (`.print-guard`, rules in
   `index.css`, deliberately not in PrintView's own style block, which the thermal lock pins). The app's Print and PDF
   buttons are the only way to get a document.
+- **The caption sent with a shared image or file** (`lib/shareCaption.js`, the share sheet's `text`) is four or five
+  lines with no blank ones: business name, `*Invoice INV-1* (date)`, the customer, and the one or two figures that
+  matter, the last in bold. It was a single run-on line with dashes, pipes and an emoji; a first rewrite listed every
+  total and the owner asked for it to be concise. A map link is cut down to its coordinates. `shareCaption.test.js`
+  pins every document line for line.
 - The WhatsApp button shares a **text summary**, not a file: plain WhatsApp formatting (bold, blank lines), no rule
   lines or emoji, the business name rather than the app's, the letterhead phone only while the business name is shown.
   `PrintView.share.test.jsx` decodes it for every document type and fails on rules, `%` codes, `undefined`/`NaN`.

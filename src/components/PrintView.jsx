@@ -8,6 +8,7 @@ import { preloadDocFonts, getDocFontCss, DOC_FONT_STACK, DOC_FONT_STACK_LIVE } f
 import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
 import { staffPrintName } from '../lib/staffNames';
+import { buildShareCaption } from '../lib/shareCaption';
 import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
@@ -193,38 +194,20 @@ const getFileName = () => {
   return `${label}_${ref}_${custName}_${dateStr}.pdf`;
 };
 
-// ── Short caption for native share sheet ─────────────────────────────────
+// ── Caption for the native share sheet (WhatsApp shows it under a shared image) ──────────
+// Laid out in lib/shareCaption.js from the figures already on screen.
 const getShareCaption = () => {
-  if (!data) return getFileName().replace(/\.[^.]+$/, '');
-  if (docType === 'invoice') return `Invoice #${data.id} for ${data.customerName} — Rs. ${(data.total || 0).toLocaleString('en-US')} | ${formatDateDisp(data.date)}`;
-  if (docType === 'estimate') return `Price Estimate ${data.id} for ${data.customerName} | ${formatDateDisp(data.date)}`;
-  if (docType === 'dispatch') {
-    const _key     = data.deliveryAddressKey || 'address1';
-    const _addr    = _key === 'address2' ? data.customerDetails?.address2 : data.customerDetails?.address1;
-    const _map     = _key === 'address2' ? data.customerDetails?.map2   : data.customerDetails?.map1;
-    const _contact = data.customerDetails?.contactPerson;
-    const _phone   = data.customerDetails?.phone;
-    // Extract URL from address text if map field not stored separately
-    const embeddedUrl = _addr ? (_addr.match(/https?:\/\/\S+/i) || [])[0] : null;
-    const mapLink = _map || embeddedUrl || null;
-    // Strip URLs from address, collapse newlines to ", ", clean trailing punctuation
-    const addrClean = _addr
-      ? _addr.replace(/https?:\/\/\S+/gi, '').replace(/[\r\n]+/g, ', ').replace(/,\s*,/g, ',').replace(/,\s*$/, '').trim()
-      : '';
-    let caption = `Dispatch Note #${data.id} for ${data.customerName} | ${formatDateDisp(data.date)}`;
-    if (_contact && _phone) caption += `\n\n👤 ${_contact}: ${_phone}`;
-    else if (_contact)      caption += `\n\n👤 ${_contact}`;
-    else if (_phone)        caption += `\n\n👤 ${_phone}`;
-    if (addrClean) caption += `\n\nAddress: ${addrClean}.`;
-    if (mapLink)   caption += `\n\nLocation: ${mapLink}`;
-    return caption;
-  }
-  if (docType === 'receipt') return `Payment Receipt ${data.id} — Rs. ${(data.receivedAmount || 0).toLocaleString('en-US')} received from ${data.customerName}`;
-  if (docType === 'creditnote') return `Credit Note ${data.id} for ${data.customerName} — Rs. ${(data.total || 0).toLocaleString('en-US')}`;
-  if (docType === 'ledger') return `Account Statement: ${data.customerName} | ${formatDateDisp(data.dateRange?.start)} – ${formatDateDisp(data.dateRange?.end)}`;
-  if (isAging) return `${data.title || 'Receivables Aging'} — Rs.${Math.round(aging.grandTotal || 0).toLocaleString('en-US')} outstanding across ${aging.customerCount || 0} customers | ${data.dateFilter || ''}`;
-  if (docType === 'report') return `${data.title || 'Analytics Report'} | Period: ${data.dateFilter || ''}`;
-  return getFileName().replace(/\.[^.]+$/, '');
+  const dItems = docType === 'dispatch' ? safeItems : [];
+  const parts = dItems.map(getDispatchParts);
+  return buildShareCaption({
+    docType, data, heading: showBizName ? bizName : bizAppName, fmtDate: (v) => formatDateDisp(v) || '',
+    showPrevBal, invoiceLedger: getInvoiceLedger(), creditLedger: docType === 'creditnote' ? getCreditNoteLedger() : null,
+    dispatchTotals: {
+      skus: dItems.length, units: dItems.reduce((s, i) => s + (Number(i.quantity) || 0), 0),
+      packs: parts.reduce((s, x) => s + x.boxes, 0), bags: parts.reduce((s, x) => s + x.bags, 0), loose: parts.reduce((s, x) => s + x.loose, 0),
+    },
+    isAging, aging, fallback: getFileName().replace(/\.[^.]+$/, ''),
+  });
 };
 
 // ── WhatsApp share text ────────────────────────────────────────────────────
