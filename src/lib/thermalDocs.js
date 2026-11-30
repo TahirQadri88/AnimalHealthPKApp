@@ -54,7 +54,13 @@ const masthead = (m, c) => {
   m.ops.push({ block: { kind: 'masthead', name: c.bizName, tagline: c.bizTagline || '', contact: c.bizContact || '' }, fallback });
 };
 
-const title = (m, c) => { m.add(centre(String(c.docLabel).toUpperCase()), { bold: true, invert: true }); };
+// The document's title, drawn in the masthead's face between two rules. It was the printer's own
+// letters reversed out of a black bar: on paper those came out cramped and streaky, and a second
+// black bar straight under the masthead's fought with it.
+const title = (m, c) => {
+  const text = String(c.docLabel).toUpperCase();
+  m.ops.push({ block: { kind: 'title', text }, fallback: [{ text: '='.repeat(COLS) }, { text: centre(text), bold: true }, { text: '='.repeat(COLS) }] });
+};
 
 const footer = (m, c) => {
   m.add('');
@@ -202,8 +208,11 @@ const receipt = (m, c) => {
   const d = c.data, disc = num(d.discount);
   meta(m, c);
   m.rule();
-  m.add('AMOUNT RECEIVED', { align: 'center', bold: true });
-  m.add(rs(d.receivedAmount), { align: 'center', bold: true, w: 2, h: 2 });
+  // The amount, drawn large: the printer's doubled letters are blocky at this size.
+  m.ops.push({ block: { kind: 'amount', label: 'AMOUNT RECEIVED', value: rs(d.receivedAmount) }, fallback: [
+    { text: 'AMOUNT RECEIVED', align: 'center', bold: true },
+    { text: rs(d.receivedAmount), align: 'center', bold: true, w: 2, h: 2 },
+  ] });
   if (disc > 0) m.add(`+ Round-off Discount: ${rs(disc)}`, { align: 'center' });
   if (d.note) wrap(d.note, COLS).forEach(l => m.add(l, { align: 'center' }));
   m.rule();
@@ -214,14 +223,22 @@ const receipt = (m, c) => {
 };
 
 // A ledger entry is one line: date, particulars, the amount marked Dr or Cr, the running balance.
-// "Payment Received" is the commonest entry and is 16 letters, so the particulars column is 17 wide and
-// the balance 9: room for 999,999 with a space before it. A statement that reaches a million gives the
-// balance one more letter instead, taken from the particulars.
-const L_DATE = 10, L_AMT = 12;
-const ledgerCols = (rows, closing) => {
-  const big = [closing, ...rows.map(r => r.balance)].some(v => fig(v).length > 8);
-  const bal = big ? 11 : 9;
-  return { part: COLS - L_DATE - L_AMT - bal, bal };
+// A ledger entry sits in five columns, as on the A4 statement: Date, Particulars, Dr, Cr, Balance.
+// 48 letters are tight for that, so two things flex:
+//  - the year is left off the date when every entry falls in the same year (the Period line above
+//    carries it), which lets "Payment Received", the commonest entry, stay on one line;
+//  - the money columns are 8, 8 and 9 wide, and grow with the longest figure in them.
+const ledgerCols = (rows, d, closing, fmtDate) => {
+  const dates = rows.map(r => fmtDate(r.date));
+  const years = new Set(dates.map(x => (x.match(/-(\d\d)$/) || [])[1]).filter(Boolean));
+  const shortDate = rows.length > 0 && years.size === 1 && dates.every(x => /-\d\d$/.test(x));
+  // Each money column is one letter wider than its longest figure, so a figure never touches the
+  // column before it and the particulars can use their whole width.
+  const longest = (vals) => Math.max(0, ...vals.map(v => fig(v).length));
+  const dr = Math.max(8, longest([d.totalDebit, d.totalCredit, ...rows.flatMap(r => [r.debit, r.credit])]) + 1);
+  const bal = Math.max(9, longest([closing, ...rows.map(r => r.balance)]) + 1);
+  const date = shortDate ? 7 : 10;
+  return { date, dr, bal, part: COLS - date - dr * 2 - bal, when: (x) => (shortDate ? fmtDate(x).replace(/-\d\d$/, '') : fmtDate(x)) };
 };
 const ledger = (m, c) => {
   const d = c.data, rows = c.rows;
@@ -236,24 +253,21 @@ const ledger = (m, c) => {
   m.kv('Debit (Dr)', rs(d.totalDebit));
   m.kv('Credit (Cr)', rs(d.totalCredit));
   m.kv('Balance', rs(closing), { bold: true });
-  const { part: L_PART, bal: L_BAL } = ledgerCols(rows, closing);
-  m.add(padR('Date', L_DATE) + padR('Particulars', L_PART) + padL('Amount', L_AMT) + padL('Balance', L_BAL), { bold: true, invert: true });
+  const L = ledgerCols(rows, d, closing, c.fmtDate);
+  const money = (dr, cr, bal) => padL(dr, L.dr) + padL(cr, L.dr) + padL(bal, L.bal);
+  m.rule();
+  m.add(padR('Date', L.date) + padR('Particulars', L.part) + money('Dr', 'Cr', 'Balance'), { bold: true });
+  m.rule();
   if (!rows.length) m.add('No transactions in this period');
   rows.forEach(r => {
-    const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, L_PART - 1);
-    // One line per entry: the debit or the credit, marked. An entry carrying both (not a normal
-    // one) gets its second amount on a line of its own, so no figure is ever dropped.
-    const amounts = [];
-    if (num(r.debit) > 0) amounts.push(`${fig(r.debit)} Dr`);
-    if (num(r.credit) > 0) amounts.push(`${fig(r.credit)} Cr`);
-    if (!amounts.length) amounts.push('-');
-    const lines = Math.max(desc.length, amounts.length);
-    for (let i = 0; i < lines; i++) {
+    const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, L.part);
+    desc.forEach((line, i) => {
+      if (i > 0) { m.add(' '.repeat(L.date) + line); return; }
       m.segs([
-        { text: padR(i === 0 ? c.fmtDate(r.date) : '', L_DATE) + padR(desc[i] || '', L_PART) + padL(amounts[i] || '', L_AMT) },
-        { text: padL(i === 0 ? fig(r.balance) : '', L_BAL), bold: true },
+        { text: padR(L.when(r.date), L.date) + padR(line, L.part) + padL(num(r.debit) > 0 ? fig(r.debit) : '', L.dr) + padL(num(r.credit) > 0 ? fig(r.credit) : '', L.dr) },
+        { text: padL(fig(r.balance), L.bal), bold: true },
       ]);
-    }
+    });
     if (!simple) {
       (r.lineItems || []).forEach(li => {
         // A long name wraps; the quantity, rate and subtotal are never the part that is cut.
@@ -266,7 +280,7 @@ const ledger = (m, c) => {
     }
   });
   m.rule();
-  m.kv('Totals', `${fig(d.totalDebit)} Dr   ${fig(d.totalCredit)} Cr`, { bold: true });
+  m.add(padR('Totals', L.date + L.part) + money(fig(d.totalDebit), fig(d.totalCredit), fig(closing)), { bold: true });
   m.bar('CLOSING BALANCE', rs(closing));
 };
 

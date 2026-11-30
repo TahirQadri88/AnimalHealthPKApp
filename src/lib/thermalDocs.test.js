@@ -90,10 +90,11 @@ describe('direct thermal documents', () => {
   it('the masthead and the balance are picture blocks with plain lines behind them', () => {
     const ops = doc();
     const blocks = ops.filter(o => o.block);
-    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'name', 'bar']);
-    expect(blocks[1].block.text).toBe('Abdul Qadir Shan Cattle');
-    expect(blocks[1].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
-    expect(blocks[2].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
+    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'title', 'name', 'bar']);
+    expect(blocks[1].block.text).toBe('INVOICE');
+    expect(blocks[2].block.text).toBe('Abdul Qadir Shan Cattle');
+    expect(blocks[2].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
+    expect(blocks[3].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
     blocks.forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
     // drawn when the browser can, plain letters when it cannot
     const drawn = encodeReceipt(ops, { drawBlock: () => ({ bits: new Uint8Array(72 * 8), width: 576, height: 8 }) });
@@ -122,47 +123,74 @@ describe('direct thermal documents', () => {
     expect(t).toMatch(/Booked By\s+Ali/);
   });
 
-  it('ledger: closing balance is opening + debit - credit, detail lines only in detailed mode', () => {
-    const t = text(ALL.ledger());
+  const led = (rows, data = {}) => previewReceipt(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows, data: { customerName: 'A', openingBal: 0, totalDebit: 0, totalCredit: 0, ...data } }));
+  // Where a column ends, from the heading line: every figure below must end on the same letter.
+  const ends = (lines) => { const h = lines.find(l => l.startsWith('Date')); return ['Dr', 'Cr', 'Balance'].map(k => h.indexOf(k) + k.length); };
+
+  it('ledger: five columns, Dr, Cr and Balance each ending under their heading', () => {
+    const lines = previewReceipt(ALL.ledger());
+    const [dr, cr, bal] = ends(lines);
+    expect(bal).toBe(48);
+    const inv = lines.find(l => l.startsWith('20-Oct'));
+    const pay = lines.find(l => l.startsWith('28-Oct'));
+    expect(inv.slice(0, dr)).toMatch(/Sales Invoice\s+47,000$/);
+    expect(inv.slice(dr, cr).trim()).toBe('');                    // nothing in Cr for a debit
+    expect(inv.slice(cr)).toMatch(/^\s+105,250$/);
+    expect(pay).toMatch(/^28-Oct Payment Received\s+30,000\s+75,250$/);
+    expect(pay.slice(0, dr).trim()).toBe('28-Oct Payment Received');   // nothing in Dr for a credit
+    expect(pay.slice(0, cr)).toMatch(/30,000$/);
+    const totals = lines.find(l => l.startsWith('Totals'));
+    expect(totals.slice(0, dr)).toMatch(/47,000$/);
+    expect(totals.slice(0, cr)).toMatch(/30,000$/);
+    expect(totals).toMatch(/75,250$/);
+    const t = lines.join('\n');
     expect(t).toContain('Rs. 75,250');
-    // one line per entry: date, particulars, the amount marked, the running balance
-    expect(t).toMatch(/^20-Oct-26 Sales Invoice\s+47,000 Dr\s+105,250$/m);
-    expect(t).toMatch(/^28-Oct-26 Payment Received\s+30,000 Cr\s+75,250$/m);
-    expect(t).toMatch(/^Totals\s+47,000 Dr {3}30,000 Cr$/m);
-    expect(t).not.toMatch(/^\s+-\s+-/m);
     expect(t).toContain('x12 @ Rs.2,400');
     expect(t).toContain('FREE');
-    const simple = ALL.ledger; // same data, simple mode
-    const s = text(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [{ date: '20-Oct-26', desc: 'Sales Invoice', debit: 47000, balance: 105250, lineItems: [{ name: 'X', qty: 1, price: 5, subtotal: 5 }] }], data: { customerName: 'A', openingBal: 58250, totalDebit: 47000, totalCredit: 0 } }));
-    expect(simple).toBeTypeOf('function');
-    expect(s).not.toContain('@ Rs.');
-    expect(s).toContain('Rs. 105,250');
+    expect(t).not.toMatch(/\d (Dr|Cr)\b/);                       // no amount carries a Dr / Cr mark: the column says it
   });
 
-  it('ledger: an entry with both a debit and a credit keeps both, and one with neither still shows its balance', () => {
-    const t = text(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [
-      { date: '01-Nov-26', desc: 'Adjustment', debit: 1200, credit: 300, balance: 900 },
+  it('ledger: simple mode has no item lines; an entry with both amounts shows both, each in its column', () => {
+    const lines = led([
+      { date: '01-Nov-26', desc: 'Adjustment', debit: 1200, credit: 300, balance: 900, lineItems: [{ name: 'X', qty: 1, price: 5, subtotal: 5 }] },
       { date: '02-Nov-26', desc: 'Opening note', balance: 900 },
-    ], data: { customerName: 'A', openingBal: 0, totalDebit: 1200, totalCredit: 300 } }));
-    expect(t).toMatch(/^01-Nov-26 Adjustment\s+1,200 Dr\s+900$/m);
-    expect(t).toMatch(/^\s+300 Cr\s*$/m);
-    expect(t).toMatch(/^02-Nov-26 Opening note\s+-\s+900$/m);
+    ], { totalDebit: 1200, totalCredit: 300 });
+    expect(lines.join('\n')).not.toContain('@ Rs.');
+    expect(lines.find(l => l.startsWith('01-Nov'))).toMatch(/^01-Nov Adjustment\s+1,200\s+300\s+900$/);
+    expect(lines.find(l => l.startsWith('02-Nov'))).toMatch(/^02-Nov Opening note\s+900$/);
   });
 
-  it('ledger: long particulars wrap under themselves, and a balance over a million keeps a space before it', () => {
-    const lines = previewReceipt(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows: [
+  it('ledger: the year stays on the date when the entries span two years', () => {
+    const lines = led([
+      { date: '28-Dec-26', desc: 'Sales Invoice', debit: 5000, balance: 5000 },
+      { date: '03-Jan-27', desc: 'Payment Received', credit: 5000, balance: 0 },
+    ], { totalDebit: 5000, totalCredit: 5000 });
+    expect(lines.find(l => l.startsWith('28-Dec-26 Sales'))).toMatch(/5,000\s+5,000$/);
+    const pay = lines.findIndex(l => l.startsWith('03-Jan-27 Payment'));
+    expect(lines[pay]).toMatch(/5,000\s+0$/);
+    expect(lines[pay + 1]).toMatch(/^\s{10}Received$/);
+  });
+
+  it('ledger: long particulars wrap under themselves, and million-plus figures keep their columns apart', () => {
+    const lines = led([
       { date: '01-Nov-26', desc: 'Credit Note / Sales Return - Damaged in transit', credit: 2850, balance: 1250300 },
       { date: '02-Nov-26', desc: 'Sales Invoice', debit: 9999999, balance: 11250299 },
-    ], data: { customerName: 'A', openingBal: 1253150, totalDebit: 9999999, totalCredit: 2850 } }));
-    const first = lines.findIndex(l => l.startsWith('01-Nov-26'));
-    expect(lines[first]).toMatch(/^01-Nov-26 Credit Note \/\s+2,850 Cr {2}1,250,300$/);
-    expect(lines[first + 1]).toMatch(/^\s{10}Sales Return -\s*$/);
-    expect(lines.find(l => l.startsWith('02-Nov-26'))).toMatch(/Sales Invoice\s+9,999,999 Dr 11,250,299$/);
+    ], { openingBal: 1253150, totalDebit: 9999999, totalCredit: 2850 });
+    const [dr, cr] = ends(lines);
+    const first = lines.findIndex(l => l.startsWith('01-Nov'));
+    expect(lines[first]).toMatch(/2,850 {2}1,250,300$/);
+    expect(lines[first + 1]).toMatch(/^\s{7}\S/);
+    const inv = lines.find(l => l.startsWith('02-Nov'));
+    expect(inv.slice(0, dr)).toMatch(/ 9,999,999$/);
+    expect(inv.slice(cr)).toMatch(/^ 11,250,299$/);
     lines.forEach(l => expect(l.length).toBeLessThanOrEqual(64));
   });
 
   it('receipt and aging carry their figures', () => {
     const r = text(ALL.receipt());
+    expect(ALL.receipt().find(o => o.block?.kind === 'amount').block).toEqual({ kind: 'amount', label: 'AMOUNT RECEIVED', value: 'Rs. 30,000' });
+    // no line is printed white on black any more: on paper the printer's reversed letters were cramped and streaky
+    Object.values(ALL).forEach(make => expect(flat(make()).filter(o => o.invert || (o.segs || []).some(x => x.invert)).every(o => o.h === 2)).toBe(true));
     ['Rs. 30,000', 'Rs. 105,500', '- Rs. 250', '- Rs. 30,250', 'Rs. 75,250'].forEach(f => expect(r).toContain(f));
     const a = text(ALL.aging());
     ['Rs.118,500', 'Rs.6,500', 'Rs.125,000', 'TOTAL OUTSTANDING (2)', 'oldest 182d - 0300-1234567'].forEach(f => expect(a).toContain(f));

@@ -153,10 +153,20 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
   sends anything but one job, or a stopped helper does not fall back. Proven by leaving Previous Balance off (3 failures).
   `node tools/ui-preview/escpos-preview.mjs job.bin out.png` draws a job dot for dot: layout is exact, letter shapes are
   a stand-in, red letters are past the print area.
-- **After the first real print (2026-11-30):** crisp, complete, bars edge to edge. Two refinements from the photo: a
-  ledger entry is ONE line (date, particulars, amount marked Dr or Cr, balance; `ledgerCols` gives the balance two more
-  letters once a statement reaches a million), and the customer's name is a drawn `name` block, because the printer's
-  double-height letters came out thin. Large black bars show faint streaks: the printer's heat, not the layout.
+- **After the first real prints (2026-11-30):** crisp, complete, bars edge to edge. The customer's name is a drawn
+  `name` block (the printer's double-height letters came out thin). Large black bars show faint streaks: the printer's
+  heat, not the layout.
+- **The ledger is five columns: Date, Particulars, Dr, Cr, Balance** (`ledgerCols`). A single amount column marked
+  Dr / Cr was tried and the owner could not read it. To fit 48 letters the year is left off the date when every entry
+  is in one year, and each money column is one letter wider than its longest figure.
+- **Drawn blocks use the brand's faces**: EB Garamond 700 for the shop's name, DM Sans 700 / 500 for the rest, loaded by
+  `loadBlockFonts` with `FontFace` under names of their own. NOT through the app's stylesheet: an `@font-face` there
+  would be copied into every A4/A5 Print window. Arial stands behind them if a file cannot be fetched.
+- **Headings are drawn, never the printer's letters reversed.** White-on-black printer text (`invert`) came out cramped
+  and streaky on paper, and a title bar straight under the masthead's bar fought with it. The title is a `title` block
+  (spaced capitals between two rules) and the receipt's amount an `amount` block, both in the masthead's face. Column
+  headings are plain bold between rules. If GitHub's deploy step fails with "No artifacts named github-pages" and a
+  re-run then finds two, delete that run's artifacts and re-run it.
 - The on-screen thermal preview is still the old layout (it is locked). The paper is the new one. A new thermal
   document type needs a builder in `thermalDocs.js`, or it prints the old way (`hasThermalDoc`).
 - The helper answers only the live site, so this route cannot be tried on paper from a trial branch: ship behind the
