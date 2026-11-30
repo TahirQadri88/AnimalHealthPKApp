@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest';
+import jsQR from 'jsqr';
+import { scanTarget, qrMatrix, qrCell } from './mapLink';
+
+const LONG = 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825,94227247,94227248,94231188,47071704,47069508,94218641,94282134,94203019,47084304&g_st=ipc';
+
+describe('the map link a rider scans', () => {
+  it('cuts a share link down to its coordinates', () => {
+    expect(scanTarget(LONG)).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
+    expect(scanTarget('https://www.google.com/maps/place/Shop/@24.86,67.01,17z/data=!3m1')).toBe('https://maps.google.com/?q=24.86,67.01');
+    expect(scanTarget('https://www.google.com/maps/place/X/data=!3d24.9!4d67.1')).toBe('https://maps.google.com/?q=24.9,67.1');
+    expect(scanTarget(' https://maps.google.com/?q=-33.86,151.2 ')).toBe('https://maps.google.com/?q=-33.86,151.2');
+  });
+  it('carries a short link without coordinates as it is', () => {
+    expect(scanTarget('https://maps.app.goo.gl/AbCdEf123')).toBe('https://maps.app.goo.gl/AbCdEf123');
+    expect(scanTarget('https://maps.google.com/?q=Saddar+Karachi')).toBe('https://maps.google.com/?q=Saddar+Karachi');
+  });
+  it('gives nothing for what is not a web link, is absurdly long, or is not a place on earth', () => {
+    ['', null, undefined, 'Near the big mosque', 'maps.example/abc', 'javascript:alert(1)', 'https://x.test/a b'].forEach(v => expect(scanTarget(v)).toBe(''));
+    expect(scanTarget(`https://x.test/${'a'.repeat(500)}`)).toBe('');
+    expect(scanTarget('https://x.test/?q=124.5,67.1')).toBe('https://x.test/?q=124.5,67.1');   // not coordinates: carried as a plain link
+  });
+
+  // The proof that matters: draw the code the way the printer block does (black squares on white, a
+  // quiet margin) and read it back with a scanner.
+  const scan = (text) => {
+    const m = qrMatrix(text), cell = qrCell(m.size), pad = 4 * cell, W = m.size * cell + pad * 2;
+    const px = new Uint8ClampedArray(W * W * 4).fill(255);
+    for (let r = 0; r < m.size; r++) for (let c = 0; c < m.size; c++) if (m.dark(r, c))
+      for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) { const i = ((pad + r * cell + y) * W + pad + c * cell + x) * 4; px[i] = px[i + 1] = px[i + 2] = 0; }
+    return { read: jsQR(px, W, W)?.data, dots: m.size * cell, cell };
+  };
+  it('a scanner reads back exactly what was encoded, at the size it prints', () => {
+    const short = scan(scanTarget(LONG));
+    expect(short.read).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
+    expect(short.cell).toBe(6);
+    expect(short.dots).toBeLessThanOrEqual(240);            // about 25 to 30mm on the paper
+    const long = scan(`https://maps.app.goo.gl/${'Ab1'.repeat(60)}`);
+    expect(long.read).toBe(`https://maps.app.goo.gl/${'Ab1'.repeat(60)}`);
+    expect(long.cell).toBeGreaterThanOrEqual(3);
+    expect(long.dots).toBeLessThanOrEqual(576 - 24);        // always inside the head
+  });
+});

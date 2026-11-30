@@ -8,6 +8,7 @@
 // enriched items, pack split), so the paper cannot disagree with the preview. Nothing is computed
 // here that the preview computes differently; tools/ui-preview/direct-check.mjs compares the two.
 import { wrap, twoCol, padL, padR } from './thermalText';
+import { scanTarget } from './mapLink';
 
 export const COLS = 48;
 export const SMALL_COLS = 64;
@@ -159,10 +160,13 @@ const dispatch = (m, c) => {
   if (cd) {
     if (cd.contactPerson || cd.phone) m.para(`${cd.contactPerson || 'N/A'}${cd.phone ? ` - ${cd.phone}` : ''}`);
     const second = (d.deliveryAddressKey || 'address1') === 'address2';
-    // The map link is left off: three lines of small letters nobody can type from paper, and a web
-    // address on a document. A code to scan would be the way to carry it.
+    // The map link is never printed as letters: three lines nobody can type from paper, and a web
+    // address on a document. It goes as a code the rider scans. It has no plain-letter fallback on
+    // purpose: where the code cannot be drawn, nothing prints in its place.
     const addr = second ? cd.address2 : cd.address1;
     if (addr) m.para(addr, { bold: true });
+    const scan = scanTarget(second ? cd.map2 : cd.map1);
+    if (scan) m.ops.push({ block: { kind: 'qr', text: scan, caption: 'Scan for map location' }, fallback: [] });
   }
   m.rule();
   m.kv('Method', d.vehicle || 'N/A', { bold: true });

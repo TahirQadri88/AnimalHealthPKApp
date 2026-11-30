@@ -145,6 +145,21 @@ describe('direct thermal documents', () => {
     lines.forEach(l => expect(l.length).toBeLessThanOrEqual(64));
   });
 
+  it('dispatch: a saved map link becomes a code to scan, never letters; no link, no code', () => {
+    const withMap = (map1) => buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, customerDetails: { address1: 'A-75 Gulistan-e-Jauhar', map1 } } });
+    const ops = withMap('https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825&g_st=ipc');
+    const qr = ops.filter(o => o.block?.kind === 'qr');
+    expect(qr).toHaveLength(1);
+    expect(qr[0].block.text).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
+    expect(qr[0].fallback).toEqual([]);
+    expect(text(ops)).not.toMatch(/maps\.|https?:|94284475/i);
+    expect(ops.findIndex(o => o.block?.kind === 'qr')).toBeLessThan(ops.findIndex(o => (o.text || '').startsWith('Method')));
+    ['', undefined, 'Near the big mosque'].forEach(v => expect(withMap(v).some(o => o.block?.kind === 'qr')).toBe(false));
+    // the second address carries its own link
+    const second = buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, deliveryAddressKey: 'address2', customerDetails: { address1: 'A', map1: 'https://a.test/?q=1.5,2.5', address2: 'B', map2: 'https://b.test/?q=3.5,4.5' } } });
+    expect(second.find(o => o.block?.kind === 'qr').block.text).toBe('https://maps.google.com/?q=3.5,4.5');
+  });
+
   it('dispatch by courier: the consignment number and who booked it', () => {
     const d = ALL.dispatch();
     const t = text(buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, vehicle: 'Daewoo Cargo', transportCompany: 'Daewoo', biltyNumber: 'BL-99812', driverName: 'Ali' } }));
