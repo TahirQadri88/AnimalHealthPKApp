@@ -225,3 +225,31 @@ describe('no document leaks a missing value onto paper', () => {
     });
   });
 });
+
+// Settings > "Names printed on invoices". A setting that nothing reads is a lie to the user
+// (CLAUDE.md), so both directions are pinned, on every paper size.
+describe('the name printed after "by"', () => {
+  const draw = (format, appSettings, salespersonName = 'animalhealthpk@gmail.com') => renderToStaticMarkup(
+    <PrintView
+      printConfig={{ docType: 'invoice', format, data: { ...DATA.invoice, salespersonName } }}
+      setPrintConfig={() => {}} products={[]} customers={[]}
+      getCustomerLedger={() => LEDGER} getCustomerBalance={() => 105600}
+      showToast={() => {}} appSettings={appSettings}
+    />
+  );
+  const doc = (html) => html.slice(html.indexOf('id="print-document"'));
+  const SET = { staffPrintNames: [{ login: 'animalhealthpk@gmail.com', name: 'Tahir' }] };
+
+  ['thermal', 'a5', 'a4'].forEach(format => {
+    it(`${format}: the label replaces the sign-in name`, () => {
+      const html = doc(draw(format, SET));
+      expect(html).toContain('by Tahir');
+      expect(html).not.toContain('animalhealthpk@gmail.com');
+    });
+    it(`${format}: with no label the sign-in name prints, exactly as before`, () => {
+      expect(doc(draw(format, {}))).toContain('by animalhealthpk@gmail.com');
+      expect(doc(draw(format, { staffPrintNames: [{ login: 'animalhealthpk@gmail.com', name: '  ' }] }))).toBe(doc(draw(format, {})));
+      expect(doc(draw(format, SET, 'Ghousia'))).toContain('by Ghousia');
+    });
+  });
+});
