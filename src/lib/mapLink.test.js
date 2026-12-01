@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import jsQR from 'jsqr';
-import { scanTarget, qrMatrix, qrCell } from './mapLink';
+import { scanTarget, qrMatrix, qrCell, qrPath, qrSvgMarkup } from './mapLink';
 
 const LONG = 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825,94227247,94227248,94231188,47071704,47069508,94218641,94282134,94203019,47084304&g_st=ipc';
 
@@ -39,5 +39,19 @@ describe('the map link a rider scans', () => {
     expect(long.read).toBe(`https://maps.app.goo.gl/${'Ab1'.repeat(60)}`);
     expect(long.cell).toBeGreaterThanOrEqual(3);
     expect(long.dots).toBeLessThanOrEqual(576 - 24);        // always inside the head
+  });
+
+  it('the drawn code (documents and shared images) has one square per dark module and a quiet margin', () => {
+    const text = 'https://maps.google.com/?q=24.9279444,67.1239722';
+    const m = qrMatrix(text), q = qrPath(text);
+    let dark = 0; for (let r = 0; r < m.size; r++) for (let c = 0; c < m.size; c++) if (m.dark(r, c)) dark++;
+    expect((q.d.match(/M/g) || []).length).toBe(dark);
+    expect(q.box).toBe(`-2 -2 ${m.size + 4} ${m.size + 4}`);
+    const svg = qrSvgMarkup(text, 84);
+    expect(svg).toMatch(/^<svg [^>]*width="84" height="84"[^>]*>/);
+    expect(svg).toContain('fill="#000"');
+    expect(svg).not.toContain('maps.google');               // the address is in the squares, never in letters
+    expect(qrSvgMarkup('', 84)).toBe('');
+    expect(qrPath(null)).toBe(null);
   });
 });
