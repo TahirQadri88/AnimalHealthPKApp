@@ -607,7 +607,7 @@ const handleIosPdf = async (mono) => {
         document.head.appendChild(sc);
       });
     }
-    const targetW = isA5 ? 559 : 794;
+    const targetW = isThermal ? 302 : isA5 ? 559 : 794;   // the receipt at the width the Image button captures it
     clone = element.cloneNode(true);
     Object.assign(clone.style, {
       position: 'fixed', top: '0', left: '0', width: targetW + 'px', maxWidth: targetW + 'px', minWidth: targetW + 'px',
@@ -615,9 +615,27 @@ const handleIosPdf = async (mono) => {
     });
     // Navy blocks print as black bars and yellow text as white. Built from parts so Tailwind, which scans source
     // text for class names, does not mint an unused utility rule that the Print popup would then copy.
-    if (mono) clone.style.filter = ['gray', 'scale(1) contr', 'ast(1.8)'].join('');
+    if (mono && !isThermal) clone.style.filter = ['gray', 'scale(1) contr', 'ast(1.8)'].join('');
+    if (!mono && isThermal) clone.setAttribute('data-skin', 'ink');   // in colour the receipt wears the app's skin, as its image does
     document.body.appendChild(clone);
     await new Promise(r => setTimeout(r, 400));
+    if (mono && isThermal) {
+      // The receipt on paper: black bars with white lettering, everything else black on white, as it
+      // prints from a computer. The grey filter used for A4/A5 would turn the receipt's yellow blocks
+      // white and leave no bars at all. Done on this throwaway copy; the document's markup is not touched.
+      // Read every colour first, then write: a block is a marked one (data-dk) or a dark coloured bar
+      // (the estimate and credit-note notices), exactly the two things the print window keeps as bars.
+      const all = [clone, ...clone.querySelectorAll('*')];
+      const dark = new Set(all.filter(el => el.hasAttribute('data-dk') || isBlockBackground(window.getComputedStyle(el).backgroundColor)));
+      all.forEach(el => {
+        if (dark.has(el)) { el.style.setProperty('background', '#000', 'important'); el.style.setProperty('color', '#fff', 'important'); return; }
+        const inBar = el.parentElement && el.parentElement.closest && [...dark].some(d => d !== el && d.contains(el));
+        el.style.setProperty('background', 'transparent', 'important');
+        el.style.setProperty('color', inBar ? '#fff' : '#000', 'important');
+        if (!inBar) el.style.setProperty('border-color', '#000', 'important');
+      });
+      clone.style.setProperty('background', '#fff', 'important');
+    }
     const totalH = clone.scrollHeight;
     const top = clone.getBoundingClientRect().top;
     const at = (e) => e.getBoundingClientRect();
@@ -629,12 +647,14 @@ const handleIosPdf = async (mono) => {
     const headerBottom = thead ? Math.round(at(thead).bottom - top) : 0;
     const tableOpts = thead ? { headerH: headerBottom - headerTop, tableStart: headerBottom, tableEnd: Math.round(at(tbl).bottom - top) } : {};
     // Canvas budget: Safari refuses a canvas over ~16.7M pixels.
-    const scale = Math.max(2, Math.min(3, Math.floor(Math.sqrt(16000000 / (targetW * totalH)) * 4) / 4));
+    const scale = Math.max(2, Math.min(isThermal ? 4 : 3, Math.floor(Math.sqrt(16000000 / (targetW * totalH)) * 4) / 4));
     const canvas = await window.htmlToImage.toCanvas(clone, { pixelRatio: scale, backgroundColor: '#ffffff', height: totalH });
     document.body.removeChild(clone); clone = null;
 
-    const pageW = isA5 ? 419.53 : 595.28, pageH = isA5 ? 595.28 : 841.89, margin = 24;   // points; 24pt is about 8.5mm
+    // Thermal is a roll, not pages: one page 80mm wide and as long as the receipt, no cuts, no page numbers.
+    const pageW = isThermal ? 226.77 : isA5 ? 419.53 : 595.28, margin = isThermal ? 10 : 24;   // points; 24pt is about 8.5mm
     const ptPerPx = pageW / targetW;
+    const pageH = isThermal ? Math.ceil(totalH * ptPerPx + 2 * margin) : isA5 ? 595.28 : 841.89;
     const usable = Math.floor((pageH - 2 * margin) / ptPerPx);                            // css px one page holds
     const slice = async (a, b) => {
       const sh = Math.max(1, Math.round((b - a) * scale));
@@ -651,7 +671,7 @@ const handleIosPdf = async (mono) => {
     // timestamp, which read as "1773230565823 - Page 1 of 3".
     const hasRef = ['invoice', 'estimate', 'creditnote', 'dispatch', 'receipt'].includes(docType);
     const footerRef = (hasRef ? data?.id : (data?.customerName || data?.title)) || docLabel;
-    const cuts = pageBreaks(totalH, usable, marks, tableOpts);
+    const cuts = isThermal ? [[0, totalH, false]] : pageBreaks(totalH, usable, marks, tableOpts);
     const pages = [];
     for (let i = 0; i < cuts.length; i++) {
       const [a, b, repeat] = cuts[i];
@@ -725,7 +745,11 @@ const printDirect = async () => {
 };
 
 const handlePrint = () => {
-  if (!isThermal && isIOSDevice()) { handleIosPdf(true); return; }
+  // Every size, the thermal roll included. Thermal used to fall through to the browser's print window
+  // below, which an iPhone cannot use: iOS ignores a print() that does not come straight from a tap,
+  // the receipt is hidden on screen in that window, and in the home-screen app the blank white page
+  // that opens has no way back. Reported as "a blank page, every time, on any document".
+  if (isIOSDevice()) { handleIosPdf(true); return; }
   if (isThermal && hasThermalDoc(docType, isAging)) {
     const cfg = loadDirectSettings();
     if (cfg.enabled && cfg.printer) {

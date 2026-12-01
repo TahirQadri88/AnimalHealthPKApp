@@ -235,6 +235,14 @@ thermal byte for byte, then open the shared file on its own and check A4 and A5 
   is ready, a bar asks for one more tap. Computers and Android keep the popup paths, byte-identical. Thermal is never
   routed here. Not yet seen on a real iPhone. The filter string is built from parts: Tailwind scans source text for
   class names and would otherwise mint an unused `.grayscale` rule that the A4/A5 Print popup copies.
+- **Thermal Print on an iPhone goes to the same in-app PDF (2026-12-01).** It was the one size left on the browser's
+  print window "because it prints from a computer", and from the home-screen app that window is a blank white page
+  with no way back: reported as the app freezing, every time, on any document. `handlePrint` now sends every size to
+  `handleIosPdf` on iOS. For thermal the PDF is ONE page, 80mm wide and as long as the receipt (a roll has no pages),
+  and black and white is painted on the throwaway copy (marked `data-dk` blocks and dark status bars black with white
+  text, everything else black on white), because the grey filter used for A4/A5 turns the receipt's yellow blocks
+  white. Computers and Android unchanged; both thermal locks identical. Checked by a browser posing as an iPhone
+  home-screen app (it must be handed `html-to-image` locally, the CDN is blocked here); never seen on a real iPhone.
 - **Detecting iOS** (`lib/platform.js`, `isIOS`) uses every signal: the identity string, `navigator.platform`, an iPad posing
   as a Mac (touch screen), and the home-screen app flag. The first version checked only the identity string and an
   iPad signal, so an iPhone showing "Request Desktop Website" or running as the home-screen app looked like a Mac, took
