@@ -27,6 +27,7 @@ const KT_TONE = {
   indigo:  { border: 'border-kt-icon-blue/40 border-t-4 border-t-kt-icon-blue', head: 'bg-white border-kt-line text-kt-ink' },
 };
 import { APP_NAME, getPKTDate, getLocalDateStr, formatDateDisp, checkDateFilter, exportToCSV } from '../../helpers';
+import { buildReportText } from '../../services/analytics/reportText';
 import { makeArrowNav } from '../../lib/a11y';
 import { buildReport } from '../../services/analytics/reportEngine';
 import { drillDown, marginTrend } from '../../services/analytics/drilldown';
@@ -242,126 +243,13 @@ const handleExport = (format) => {
         };
         setPrintConfig({ docType: 'report', format: 'a5', data: { title, dateFilter: filterLabel, view, stats: reportEngine.kpis, rows: exportData, appliedFilters, generatedOn: getLocalDateStr() } });
     } else if (format === 'text') {
-        const kpis = reportEngine.kpis;
-        const margin = kpis.productRevenue > 0 ? ((kpis.grossMargin / kpis.productRevenue) * 100).toFixed(1) : 0;
-        let text = `📊 *${APP_NAME}*\n*${title}* | Period: ${filterLabel}\n${'─'.repeat(30)}\n`;
-        if (view === 'Overview') {
-          text += `💰 *Sales & Profitability*\n`;
-          text += `Product Sales: Rs. ${kpis.productRevenue.toLocaleString('en-US')}\n`;
-          text += `Total COGS:    Rs. ${kpis.totalCOGS.toLocaleString('en-US')}\n`;
-          text += `Gross Margin:  Rs. ${kpis.grossMargin.toLocaleString('en-US')} (${margin}%)\n`;
-          text += `\n🚛 *Delivery*\n`;
-          text += `Billed: Rs. ${kpis.deliveryBilled.toLocaleString('en-US')} | Expense: Rs. ${kpis.transportExpense.toLocaleString('en-US')}\n`;
-          text += `\n💸 *Expenses*\n`;
-          text += `Operational: Rs. ${kpis.totalExpenses.toLocaleString('en-US')}\n`;
-          text += `\n${'─'.repeat(30)}\n`;
-          text += `✅ *Net Profit: Rs. ${kpis.netProfit.toLocaleString('en-US')}*\n`;
-          text += `📌 Receivables: Rs. ${kpis.totalReceivables.toLocaleString('en-US')}\n`;
-          if (reportEngine.trends.revenue !== null) text += `📈 Sales trend: ${Number(reportEngine.trends.revenue) >= 0 ? '+' : ''}${reportEngine.trends.revenue}% ${vsLabel}\n`;
-        } else if (view === 'Insights') {
-          const gpMargin = kpis.productRevenue > 0 ? ((kpis.grossMargin / kpis.productRevenue) * 100).toFixed(1) : '0.0';
-          const netMargin = kpis.productRevenue > 0 ? ((kpis.netProfit / kpis.productRevenue) * 100).toFixed(1) : '0.0';
-          text += `💰 *P&L Summary*\n`;
-          text += `Gross Sales:     Rs.${(kpis.productRevenue + kpis.creditNotesTotal).toLocaleString('en-US')}\n`;
-          if (kpis.creditNotesTotal > 0) text += `Sales Returns:   - Rs.${kpis.creditNotesTotal.toLocaleString('en-US')}\n`;
-          text += `Net Sales:       Rs.${kpis.productRevenue.toLocaleString('en-US')}\n`;
-          text += `Total COGS:      - Rs.${kpis.totalCOGS.toLocaleString('en-US')}\n`;
-          text += `Gross Profit:    Rs.${kpis.grossMargin.toLocaleString('en-US')} (${gpMargin}%)\n`;
-          text += `Delivery Net:    + Rs.${(kpis.deliveryBilled - kpis.transportExpense).toLocaleString('en-US')}\n`;
-          text += `Op. Expenses:    - Rs.${kpis.totalExpenses.toLocaleString('en-US')}\n`;
-          text += `${'─'.repeat(30)}\n`;
-          text += `✅ *Net Profit: Rs.${kpis.netProfit.toLocaleString('en-US')} (${netMargin}%)*\n`;
-          text += `\n📌 *Key Metrics*\n`;
-          text += `Receivables:     Rs.${kpis.totalReceivables.toLocaleString('en-US')}\n`;
-          if (recoveryPeriod !== null) text += `Recovery this period: ${recoveryPeriod}%\n`;
-          text += `Recovered of all billing: ${reportEngine.collectionRate}%\n`;
-          if (reportEngine.avgDaysToPay !== null) text += `Avg Days to Pay: ${reportEngine.avgDaysToPay} days\n`;
-          text += `Customers:       ${reportEngine.newCustCount + reportEngine.repeatCustCount} (${reportEngine.newCustCount} new, ${reportEngine.repeatCustCount} repeat)\n`;
-          const topProduct = Object.entries(reportEngine.byProduct).sort((a,b) => b[1].profit - a[1].profit)[0];
-          const topCustomer = Object.values(reportEngine.byCustomer).sort((a,b) => b.productRevenue - a.productRevenue)[0];
-          if (topProduct || topCustomer || reportEngine.trends.revenue !== null) {
-            text += `\n⭐ *Smart Callouts*\n`;
-            if (topProduct) text += `Top Product: ${topProduct[0]} — Rs.${topProduct[1].profit.toLocaleString('en-US')} GP\n`;
-            if (topCustomer) text += `Top Customer: ${topCustomer.label} — Rs.${(topCustomer.productRevenue||0).toLocaleString('en-US')} revenue\n`;
-            if (reportEngine.trends.revenue !== null) text += `Sales Trend: ${Number(reportEngine.trends.revenue) >= 0 ? '+' : ''}${reportEngine.trends.revenue}% ${vsLabel}\n`;
-            if (reportEngine.agingBuckets.days90plus.length > 0) text += `⚠️ ${reportEngine.agingBuckets.days90plus.length} customer(s) overdue 90+ days\n`;
-          }
-        } else if (view === 'Receivables') {
-          exportData.forEach((r, i) => {
-            const name = r['Customer Name'] || '?';
-            const outstanding = r['Outstanding (Rs)'] || 0;
-            const days = r['Oldest Debt (days)'];
-            text += `${i+1}. *${name}*\n`;
-            text += `   Outstanding: Rs.${Number(outstanding).toLocaleString('en-US')}`;
-            if (days != null) text += ` | ${days} days overdue`;
-            text += `\n`;
-          });
-          if (exportData.length > 0) {
-            const total = exportData.reduce((s,r)=>s+(r['Outstanding (Rs)']||0),0);
-            text += `${'─'.repeat(30)}\nTotal Outstanding: Rs.${total.toLocaleString('en-US')}\n`;
-          }
-        } else if (view === 'Expenses') {
-          const t = expenseReport.totals;
-          text += `Spent: Rs.${t.amount.toLocaleString('en-US')} across ${t.count} entr${t.count === 1 ? 'y' : 'ies'}\n`;
-          if (t.changePct !== null) text += `vs previous period: ${t.changePct >= 0 ? '+' : ''}${t.changePct}% (Rs.${t.prevAmount.toLocaleString('en-US')})\n`;
-          text += `\n*By category*\n`;
-          expenseReport.byCategory.forEach(c => {
-            const move = c.changePct === null ? '' : ` (${c.changePct >= 0 ? '+' : ''}${c.changePct}%)`;
-            text += `${c.key}: Rs.${c.amount.toLocaleString('en-US')}${move}\n`;
-          });
-        } else if (view === 'Returns') {
-          const t = returns.totals;
-          text += `Returned: Rs.${t.value.toLocaleString('en-US')} across ${t.count} credit note${t.count === 1 ? '' : 's'}\n`;
-          text += `Return rate: ${t.ratePct}% of Rs.${t.grossSales.toLocaleString('en-US')} gross sales\n`;
-          if (t.withoutReason > 0) text += `⚠️ ${t.withoutReason} with no reason recorded\n`;
-          text += `\n*By reason*\n`;
-          returns.byReason.forEach(x => { text += `${x.key}: Rs.${x.value.toLocaleString('en-US')} (${x.count})\n`; });
-          text += `\n*Most returned*\n`;
-          returns.byProduct.slice(0, 10).forEach((p, i) => {
-            text += `${i+1}. ${p.key} — ${p.units} units, Rs.${p.value.toLocaleString('en-US')}\n`;
-          });
-        } else if (view === 'Collections') {
-          const t = collections.totals;
-          text += `Received: Rs.${t.received.toLocaleString('en-US')} in ${t.count} collection${t.count === 1 ? '' : 's'}\n`;
-          text += `  At billing: Rs.${t.atBilling.toLocaleString('en-US')} | Receipts: Rs.${t.receipts.toLocaleString('en-US')}\n`;
-          if (t.discount > 0) text += `  Round-off discount given: Rs.${t.discount.toLocaleString('en-US')}\n`;
-          text += `\n*By method*\n`;
-          collections.byMethod.forEach(m => { text += `${m.key}: Rs.${m.amount.toLocaleString('en-US')} (${m.count})\n`; });
-          text += `\n*Top payers*\n`;
-          collections.byCustomer.slice(0, 10).forEach((c, i) => {
-            text += `${i+1}. ${c.name} — Rs.${c.amount.toLocaleString('en-US')}\n`;
-          });
-        } else if (view === 'Item Sales') {
-          if (!exportData.length) return showToast("Search a product or customer first", "error");
-          exportData.slice(0, 40).forEach((r, i) => {
-            text += `${i+1}. ${r['Date']} · ${r['Invoice']} · ${r['Customer']}\n`;
-            text += `   ${r['Product']} — ${r['Qty']} × Rs.${Number(r['Rate (Rs)']).toLocaleString('en-US')} = Rs.${Number(r['Amount (Rs)']).toLocaleString('en-US')}\n`;
-          });
-          if (exportData.length > 40) text += `... and ${exportData.length - 40} more lines\n`;
-          const units = exportData.reduce((s,r)=>s+Number(r['Qty']||0),0);
-          const amt = exportData.reduce((s,r)=>s+Number(r['Amount (Rs)']||0),0);
-          text += `${'─'.repeat(30)}\nTotal: ${units.toLocaleString('en-US')} units · Rs.${amt.toLocaleString('en-US')}\n`;
-        } else {
-          if (!exportData || !exportData.length) return showToast("Nothing to export on this tab yet", "error");
-          exportData.forEach((r, i) => {
-            const name = r['Product Name'] || r['Brand Name'] || r['Customer Name'] || r['Staff Name'] || r['City'] || r['Area'] || r['Type'] || '?';
-            const brand = r['Brand'] || '';
-            const gp = r['Gross Profit (Rs)'] || 0;
-            const rev = r['Revenue (Rs)'] || 0;
-            const qty = r['Qty Sold'] || 0;
-            const orders = r['Orders'] || 0;
-            const gpMargin = rev > 0 ? ` (${((gp/rev)*100).toFixed(1)}%)` : '';
-            text += `${i+1}. *${name}*${brand ? ` — ${brand}` : ''}\n`;
-            if (qty) text += `   Qty: ${Number(qty).toLocaleString('en-US')} | `;
-            if (orders) text += `   Orders: ${orders} | `;
-            text += `Rev: Rs.${Number(rev).toLocaleString('en-US')} | GP: Rs.${Number(gp).toLocaleString('en-US')}${gpMargin}\n`;
-          });
-          if (exportData.length > 0) {
-            const totalRev = exportData.reduce((s,r)=>s+(r['Revenue (Rs)']||0),0);
-            const totalGP = exportData.reduce((s,r)=>s+(r['Gross Profit (Rs)']||0),0);
-            text += `${'─'.repeat(30)}\nTotal Rev: Rs.${totalRev.toLocaleString('en-US')} | Total GP: Rs.${totalGP.toLocaleString('en-US')}\n`;
-          }
-        }
+        // Laid out in services/analytics/reportText.js: plain WhatsApp text, no emoji (they arrived as "?").
+        const built = buildReportText({
+          view, heading: appSettings?.showBusinessNameOnReports === false ? APP_NAME : (appSettings?.businessName || APP_NAME), period: filterLabel,
+          kpis: reportEngine.kpis, engine: reportEngine, rows: exportData || [], expenseReport, returns, collections, recoveryPeriod, vsLabel,
+        });
+        if (built.error) return showToast(built.error, "error");
+        const text = built.text;
         navigator.clipboard.writeText(text).catch(()=>{});
         window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
         showToast("Report shared to WhatsApp!");

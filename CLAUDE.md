@@ -677,6 +677,12 @@ The rule that follows: **anything a view computes that an export also needs goes
 service.** `services/analytics/itemSales.js` now, with tests. And both export paths refuse an
 empty tab with a toast rather than assuming there is something there.
 
+**The Analytics WhatsApp message is `services/analytics/reportText.js` (2026-12-01).** It was built inline in
+`AnalyticsView` with an emoji before every heading, rules of box-drawing characters, pipes and the app's name, and on
+WhatsApp for Windows every emoji arrived as "?". It is plain WhatsApp text now, like the other messages: business name,
+`*Analytics: tab*`, the period, one figure per line under bold headings. `reportText.test.js` fails any tab whose
+layout writes a character outside plain Latin, so an emoji cannot come back. No other message the app sends had one.
+
 ## The billing form: one save, one total, nothing lost to Escape
 
 The form's figures live in a pinned bar (`components/billing/InvoiceSummaryBar.jsx`) built by
