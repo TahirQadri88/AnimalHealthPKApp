@@ -9,6 +9,7 @@ import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
 import { staffPrintName } from '../lib/staffNames';
 import { buildShareCaption } from '../lib/shareCaption';
+import { scanTarget, qrPath, qrSvgMarkup } from '../lib/mapLink';
 import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
@@ -30,6 +31,29 @@ import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 // A4/A5 Image of a document longer than a page: 'separate' shares one page-shaped image per page,
 // 'long' one tall image of all the pages. Either way pages are cut between rows, never through one.
 const IMAGE_PAGES = 'separate';
+
+// A customer's map link on a dispatch note is a code to scan, never a line of web address: Google's
+// share links run to three lines nobody can read off a picture, let alone type.
+//  - A4 and A5 draw the code in the document itself (see MAP_CAPTION below), so the preview, print, PDF
+//    and image all agree.
+//  - The thermal receipt's markup is locked byte for byte, so there the swap is made on the throwaway
+//    COPY that an image or an iPhone PDF is captured from: the element that carries the link (it opens
+//    with a map sign) is emptied and given the code. Nothing reaches the receipt's own markup or the
+//    route to the printer.
+const MAP_CAPTION = 'Scan for map location';
+const swapMapLinkForQr = (root, px = 84) => {
+  const el = [...root.querySelectorAll('div')].find(d => d.children.length === 0 && d.textContent.trim().startsWith('\u{1F5FA}'));
+  if (!el) return false;
+  const target = scanTarget(el.textContent.trim().replace(/^\u{1F5FA}\uFE0F?\s*/u, ''));
+  const svg = target ? qrSvgMarkup(target, px) : '';
+  if (!svg) return false;
+  el.textContent = '';
+  el.setAttribute('data-map-qr', '1');
+  Object.assign(el.style, { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', wordBreak: 'normal', color: '#0f172a', fontSize: '9px', fontWeight: '800', letterSpacing: '0.6px', textTransform: 'uppercase', lineHeight: '1.3' });
+  el.innerHTML = svg;
+  const label = document.createElement('span'); label.textContent = MAP_CAPTION; el.appendChild(label);
+  return true;
+};
 
 function PrintView({ printConfig, setPrintConfig, products, customers, getCustomerLedger, getCustomerBalance, showToast, appSettings }) {
 const { docType, format, data } = printConfig;
@@ -617,6 +641,7 @@ const handleIosPdf = async (mono) => {
     // text for class names, does not mint an unused utility rule that the Print popup would then copy.
     if (mono && !isThermal) clone.style.filter = ['gray', 'scale(1) contr', 'ast(1.8)'].join('');
     if (!mono && isThermal) clone.setAttribute('data-skin', 'ink');   // in colour the receipt wears the app's skin, as its image does
+    swapMapLinkForQr(clone);                                          // thermal: the map link becomes a code to scan
     document.body.appendChild(clone);
     await new Promise(r => setTimeout(r, 400));
     if (mono && isThermal) {
@@ -993,6 +1018,7 @@ const handleImageShare = async () => {
   const originalH = element.scrollHeight;
   const clone = element.cloneNode(true);
   if (isThermal) clone.setAttribute('data-skin', 'ink');   // the receipt's image takes the app's ink and yellow too
+  swapMapLinkForQr(clone);                                  // thermal: the map link becomes a code to scan (A4/A5 already carry one)
   Object.assign(clone.style, {
     position: 'fixed', top: '0', left: '0',
     width: targetW + 'px', maxWidth: targetW + 'px', minWidth: targetW + 'px',
@@ -1394,11 +1420,22 @@ return (
                 const mapLink = useKey === 'address2' ? data.customerDetails.map2 : data.customerDetails.map1;
                 return (<>
                   {addr && <div style={{ color: '#1e3a5f' }}>{addr}</div>}
-                  {mapLink && (
+                  {mapLink && (() => {
+                    // A4/A5: the code, drawn in the document. Thermal keeps its line as it was (its
+                    // markup is locked); its image and iPhone PDF swap the line for the code on their copy.
+                    const qr = !isThermal ? qrPath(scanTarget(mapLink)) : null;
+                    if (qr) return (
+                      <div data-map-qr="1" style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
+                        <svg width={sz(0, 76, 84)} height={sz(0, 76, 84)} viewBox={qr.box} shapeRendering="crispEdges" style={{ flexShrink: 0, background: '#fff', display: 'block' }}><path d={qr.d} fill="#000" /></svg>
+                        <span style={{ fontSize: sz('8px', '9px', '10px'), fontWeight: 800, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#1e3a5f', lineHeight: 1.3 }}>{MAP_CAPTION}</span>
+                      </div>
+                    );
+                    return (
                     <div style={{ fontSize: sz('7.5px','8.5px','9px'), color: '#6366f1', wordBreak: 'break-all', lineHeight: 1.6 }}>
                       🗺 {mapLink}
                     </div>
-                  )}
+                    );
+                  })()}
                 </>);
               })()}
             </div>

@@ -253,3 +253,45 @@ describe('the name printed after "by"', () => {
     });
   });
 });
+
+// A customer's map link on a dispatch note: a code to scan on A4 and A5, never a line of web address.
+// The thermal receipt's markup is locked, so its line stays; its image and iPhone PDF swap it on a copy.
+describe('dispatch note: the map link', () => {
+  const LONG = 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825&g_st=ipc';
+  const draw = (format, customerDetails) => {
+    const html = renderToStaticMarkup(
+      <PrintView
+        printConfig={{ docType: 'dispatch', format, data: { ...DATA.dispatch, customerDetails: { ...DATA.dispatch.customerDetails, ...customerDetails } } }}
+        setPrintConfig={() => {}} products={[]} customers={[]}
+        getCustomerLedger={() => LEDGER} getCustomerBalance={() => 105600}
+        showToast={() => {}} appSettings={{}}
+      />);
+    return html.slice(html.indexOf('id="print-document"'));
+  };
+  ['a5', 'a4'].forEach(format => {
+    it(`${format}: draws the code and prints no web address`, () => {
+      const doc = draw(format, { map1: LONG });
+      expect(doc).toContain('data-map-qr="1"');
+      expect(doc).toMatch(/<svg[^>]*shape-rendering="crispEdges"[^>]*><path d="M/);
+      expect(doc).toContain('Scan for map location');
+      expect(doc).not.toMatch(/maps\.google|https?:|94284475/);
+    });
+    it(`${format}: no link, no code; something that is not a web link stays as written`, () => {
+      expect(draw(format, {})).not.toContain('data-map-qr');
+      const note = draw(format, { map1: 'Behind the big mosque' });
+      expect(note).not.toContain('data-map-qr');
+      expect(note).toContain('Behind the big mosque');
+    });
+    it(`${format}: the second address carries its own code`, () => {
+      const html = renderToStaticMarkup(
+        <PrintView printConfig={{ docType: 'dispatch', format, data: { ...DATA.dispatch, deliveryAddressKey: 'address2', customerDetails: { address1: 'A', address2: 'B', map2: LONG } } }}
+          setPrintConfig={() => {}} products={[]} customers={[]} getCustomerLedger={() => LEDGER} getCustomerBalance={() => 0} showToast={() => {}} appSettings={{}} />);
+      expect(html).toContain('data-map-qr="1"');
+    });
+  });
+  it('thermal: the locked markup is untouched (the line stays; copies made for sharing swap it)', () => {
+    const doc = draw('thermal', { map1: LONG });
+    expect(doc).not.toContain('data-map-qr');
+    expect(doc).toContain('94284475');
+  });
+});

@@ -252,6 +252,14 @@ thermal byte for byte, then open the shared file on its own and check A4 and A5 
   there twice and Safari ignores it (a real file proved it). So that print is a short notice (`.print-guard`, rules in
   `index.css`, deliberately not in PrintView's own style block, which the thermal lock pins). The app's Print and PDF
   buttons are the only way to get a document.
+- **A dispatch note's map link is a QR code wherever it would have been letters (2026-12-01).** The image shared to
+  WhatsApp carried Google's link as three lines of small print. A4 and A5 draw the code in the document itself
+  (`qrPath`, an inline SVG), so preview, print, PDF and image agree; print stays black and the code scans from the
+  printed page. The thermal receipt's markup is locked, so `swapMapLinkForQr` makes the swap on the throwaway COPY its
+  image and iPhone PDF are captured from, finding the line by the map sign it opens with. The on-screen thermal
+  preview, the thermal Save / Share file and the browser print route still show the line; the sharp route prints the
+  code. The caption keeps the link, on purpose: there it can be tapped. `qrMatrix('')` is null: the encoder draws a
+  code for an empty text, which put an empty code beside a map note that was not a link.
 - **The caption sent with a shared image or file** (`lib/shareCaption.js`, the share sheet's `text`) is four or five
   lines with no blank ones: business name, `*Invoice INV-1* (date)`, the customer, and the one or two figures that
   matter, the last in bold. It was a single run-on line with dashes, pipes and an emoji; a first rewrite listed every

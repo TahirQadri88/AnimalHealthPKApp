@@ -33,7 +33,9 @@ const payIdx = ledger.rows.findIndex(r => r === payRow);
 const DATA = {
   invoice, estimate: { ...invoice, id: 'EST-0037', status: 'Estimate' },
   creditnote: { ...invoice, id: 'CN-0042', status: 'CreditNote', originalInvoiceId: 'INV-8812', reason: 'Damaged in transit', items: mkItems(Math.min(n, 3)), total: 2850 },
-  dispatch: { ...invoice, driverName: 'Ali Raza', driverPhone: '0345-1112222', customerDetails: { contactPerson: 'Abdul Qadir', phone: '0300-1234567', address1: 'Shop 12, Landhi, Karachi' } },
+  dispatch: { ...invoice, driverName: 'Ali Raza', driverPhone: '0345-1112222', customerDetails: { contactPerson: 'Abdul Qadir', phone: '0300-1234567', address1: 'Shop 12, Landhi, Karachi',
+    // ?map=1 adds a real, long Google share link. Off by default: the thermal golden files were made without one.
+    ...(q.get('map') ? { map1: 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825,94227247,94227248,94231188,47071704,47069508,94218641,94282134,94203019,47084304&g_st=ipc' } : {}) } },
   receipt: payRow && { id: payRow.id, date: payRow.date, customerName: ledger.customerName, receivedAmount: payRow.credit, discount: 0, totalCredit: payRow.credit, prevBalance: payIdx > 0 ? ledger.rows[payIdx - 1].balance : ledger.openingBal, newBalance: payRow.balance, note: payRow.desc },
   ledger: { ...ledger, dateRange: { start: '2026-10-01', end: '2026-11-05' }, totalDebit: ledger.rows.reduce((s, r) => s + (r.debit || 0), 0), totalCredit: ledger.rows.reduce((s, r) => s + (r.credit || 0), 0) },
   report: { title: 'Product Sales Report', dateFilter: 'This Month', view: 'By Product', generatedOn: '2026-11-05', appliedFilters: { scope: 'All brands' },
