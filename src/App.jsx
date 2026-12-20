@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  LayoutDashboard, Package, ReceiptText, Settings, Plus, CheckCircle2, AlertCircle, Users, Wallet, Search
+  LayoutDashboard, Package, ReceiptText, Settings, Plus, CheckCircle2, AlertCircle, Users, Wallet, Search, Eye, EyeOff
 } from 'lucide-react';
+import { SignInRing } from './components/ui/SignInRing';
 import {
   db, auth, firebaseConfig, collection, doc, getDoc, setDoc, deleteDoc, getDocs, query, orderBy, limit, getAuth, initializeApp, deleteApp, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, authEmailFor, loginSlug
 } from './firebase';
@@ -63,6 +64,15 @@ window.localStorage.removeItem('app_currentUser');
 
 
 const [loginForm, setLoginForm] = useState({ name: '', password: '' });
+// The sign-in button's own state: idle, busy (the checks are running) or done (accepted, the tick shows for a
+// moment before the app opens). `signInError` is the refusal, shown under the password field where the person is
+// looking; the toast still carries it too. The ref is what stops a second press while one is running: state alone
+// would still be 'idle' in the same tick.
+const [signInState, setSignInState] = useState('idle');
+const [signInError, setSignInError] = useState('');
+const [showPassword, setShowPassword] = useState(false);
+const signingInRef = useRef(false);
+const passwordRef = useRef(null);
 const [activeTab, setActiveTab] = useState('dashboard');
 // One search box over customers, invoices, receipts, products and brands. Alt+S, or the
 // magnifier in either header.
@@ -164,9 +174,13 @@ const showPrompt = (message, prompt = {}) =>
 const isAdmin = currentUser?.role === 'admin';
 const hasPermission = (key) => isAdmin || !!(currentUser?.permissions?.[key]);
 
+// One timer, replaced by each new toast: a second toast used to be cleared early by the first one's
+// timer. A refusal stays longer than a confirmation, so it can be read and acted on.
+const toastTimer = useRef(null);
 const showToast = (msg, type = 'success') => {
 setToast({ msg, type });
-setTimeout(() => setToast(null), 3000);
+clearTimeout(toastTimer.current);
+toastTimer.current = setTimeout(() => setToast(null), type === 'error' ? 5000 : 3000);
 };
 
 const getCompanyName = (id) => companies.find(c => c.id === id)?.name || 'Unknown';
@@ -177,6 +191,12 @@ return list.some(item => item.name.toLowerCase() === name.toLowerCase() && item.
 
 const handleLogin = async (e) => {
 e.preventDefault();
+if (signingInRef.current) return;
+// Say why it was refused in two places: under the password, and in the toast as before.
+const refuse = (msg) => {
+  setSignInError(msg); showToast(msg, 'error');
+  setTimeout(() => passwordRef.current && passwordRef.current.select(), 0);
+};
 // Authenticate BEFORE touching the database. The old flow looked the user up in
 // app_users to find their credentials, which cannot work once the rules are closed —
 // a signed-out visitor may read nothing. So: resolve the username to a login address
@@ -184,7 +204,8 @@ e.preventDefault();
 // Signing in needs the network in two places — the index lookup and the password check —
 // and Firebase Auth cannot verify a password offline under any configuration. Saying so
 // before trying beats a round trip that ends in a misleading error.
-if (navigator.onLine === false) return showToast(OFFLINE_MESSAGE, 'error');
+if (navigator.onLine === false) return refuse(OFFLINE_MESSAGE);
+signingInRef.current = true; setSignInError(''); setSignInState('busy');
 const slug = loginSlug(loginForm.name);
 let email = null;
 try {
@@ -204,23 +225,32 @@ try {
   const roleSnap = await getDoc(doc(db, 'userRoles', cred.user.uid));
   if (!roleSnap.exists()) {
     await signOut(auth);
-    showToast("Account is not set up — ask an admin to re-save it", "error");
+    refuse("Account is not set up — ask an admin to re-save it");
     return;
   }
   const r = roleSnap.data();
   if (r.active === false) {
     await signOut(auth);
-    showToast("This account has been disabled", "error");
+    refuse("This account has been disabled");
     return;
   }
+  // Accepted: close the ring round a tick for a moment, then open the app. Not for someone who has asked
+  // their device for less motion: they get the tick without the wait.
+  setSignInState('done');
+  const calm = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  await new Promise(res => setTimeout(res, calm ? 0 : 450));
   setCurrentUser({ id: r.appUserId, name: r.name, role: r.role || 'staff', permissions: r.permissions || {}, authUid: cred.user.uid });
   showToast(`Welcome ${r.name}`);
+  setSignInState('idle'); setLoginForm({ name: '', password: '' }); setShowPassword(false);
 } catch (err) {
   // Everything that was not rate-limiting used to be reported as "Invalid Credentials",
   // so an outage told a person with a perfectly good password that it was wrong — which
   // invites them to doubt it, retry, and ask for a reset, none of which helps.
   console.error('Sign-in failed:', err.code);
-  showToast(signInErrorMessage(err.code, { online: navigator.onLine !== false }), 'error');
+  refuse(signInErrorMessage(err.code, { online: navigator.onLine !== false }));
+} finally {
+  signingInRef.current = false;
+  setSignInState(st => (st === 'done' ? st : 'idle'));
 }
 };
 
@@ -760,14 +790,20 @@ return (
 <h1 className="font-display text-4xl text-kt-ink">{APP_NAME}</h1>
 <p className="text-sm text-kt-sub mt-2">Khyber Traders · customer management</p>
 </div>
-<form onSubmit={handleLogin} className="space-y-5">
+<form onSubmit={handleLogin} className="space-y-5" noValidate>
 <div>
-<label className="text-sm font-medium text-kt-sub">Username</label>
-<input type="text" className="w-full h-12 px-4 bg-white border border-kt-line rounded-lg mt-1.5 outline-none focus:border-kt-ink transition-colors text-kt-ink" value={loginForm.name} onChange={e => setLoginForm({...loginForm, name: e.target.value})} />
+<label htmlFor="login-name" className="text-sm font-medium text-kt-sub">Username</label>
+<input id="login-name" type="text" autoFocus autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" disabled={signInState !== 'idle'} aria-invalid={!!signInError} className={`w-full h-12 px-4 bg-white border rounded-lg mt-1.5 outline-none focus:border-kt-ink transition-colors text-kt-ink disabled:opacity-70 ${signInError ? 'border-kt-red' : 'border-kt-line'}`} value={loginForm.name} onChange={e => { setLoginForm({...loginForm, name: e.target.value}); if (signInError) setSignInError(''); }} />
 </div>
 <div>
-<label className="text-sm font-medium text-kt-sub">Password</label>
-<input type="password" className="w-full h-12 px-4 bg-white border border-kt-line rounded-lg mt-1.5 outline-none focus:border-kt-ink transition-colors text-kt-ink" value={loginForm.password} onChange={e => setLoginForm({...loginForm, password: e.target.value})} />
+<label htmlFor="login-password" className="text-sm font-medium text-kt-sub">Password</label>
+<div className={`relative ${signInError ? 'kt-shake' : ''}`} key={signInError || 'ok'}>
+<input id="login-password" ref={passwordRef} type={showPassword ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" disabled={signInState !== 'idle'} aria-invalid={!!signInError} aria-describedby={signInError ? 'login-error' : undefined} className={`w-full h-12 pl-4 pr-12 bg-white border rounded-lg mt-1.5 outline-none focus:border-kt-ink transition-colors text-kt-ink disabled:opacity-70 ${signInError ? 'border-kt-red' : 'border-kt-line'}`} value={loginForm.password} onChange={e => { setLoginForm({...loginForm, password: e.target.value}); if (signInError) setSignInError(''); }} />
+<button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute right-0 top-1.5 w-12 h-12 flex items-center justify-center text-kt-sub hover:text-kt-ink">
+{showPassword ? <EyeOff size={20} strokeWidth={1.5} /> : <Eye size={20} strokeWidth={1.5} />}
+</button>
+</div>
+{signInError && <p id="login-error" role="alert" className="mt-2 text-sm font-medium text-kt-red flex items-start gap-1.5"><AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />{signInError}</p>}
 </div>
 {/* Said before the attempt, not after it fails. Signing in is the one thing this app
     genuinely cannot do without a connection, and the login screen is the only place a
@@ -782,8 +818,8 @@ return (
     </p>
   </div>
 )}
-<button type="submit" disabled={sync.state === 'offline'} className="w-full h-12 bg-kt-primary hover:bg-kt-primary/90 disabled:bg-kt-muted text-white font-medium rounded-lg text-base mt-8 active:scale-[0.98] transition-[background-color,transform]">
-  {sync.state === 'offline' ? 'Waiting for a connection…' : 'Sign in'}
+<button type="submit" disabled={sync.state === 'offline' || signInState !== 'idle'} aria-busy={signInState === 'busy'} className="w-full h-12 bg-kt-primary hover:bg-kt-primary/90 disabled:bg-kt-primary disabled:cursor-wait text-white font-medium rounded-lg text-base mt-8 active:scale-[0.98] transition-[background-color,transform] data-[offline=true]:bg-kt-muted" data-offline={sync.state === 'offline' && signInState === 'idle'}>
+  <SignInRing state={signInState} label={sync.state === 'offline' ? 'Waiting for a connection…' : 'Sign in'} />
 </button>
 </form>
 </div>

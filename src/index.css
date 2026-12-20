@@ -199,3 +199,19 @@ input::placeholder, textarea::placeholder { color: rgb(var(--kt-muted)); opacity
   #print-root #print-document { display: none !important; }
   #print-root .print-guard { display: block !important; padding: 24mm 16mm; }
 }
+
+/* Sign-in feedback (components/ui/SignInRing.jsx and the login screen): a ring that turns while the
+   password is checked, a ring that closes round a tick when it is accepted, and a short shake when it
+   is refused. Every one of them stands still for someone who has asked their phone for less motion. */
+@keyframes kt-spin { to { transform: rotate(360deg); } }
+@keyframes kt-draw { from { stroke-dashoffset: var(--kt-len); } to { stroke-dashoffset: 0; } }
+@keyframes kt-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+.kt-ring-spin { animation: kt-spin 0.8s linear infinite; }
+.kt-ring-draw { --kt-len: 57; stroke-dasharray: 57; animation: kt-draw 0.3s ease-out forwards; transform-origin: center; transform: rotate(-90deg); }
+.kt-tick-draw { --kt-len: 20; stroke-dasharray: 20; stroke-dashoffset: 20; animation: kt-draw 0.25s 0.15s ease-out forwards; }
+.kt-shake { animation: kt-shake 0.35s ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+  .kt-ring-spin, .kt-shake { animation: none; }
+  .kt-ring-draw { animation: none; stroke-dashoffset: 0; }
+  .kt-tick-draw { animation: none; stroke-dashoffset: 0; }
+}
