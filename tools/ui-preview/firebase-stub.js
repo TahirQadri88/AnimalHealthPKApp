@@ -51,7 +51,15 @@ export const runTransaction = async (_db, fn) => fn({
 });
 export const onAuthStateChanged = (_auth, cb) => { setTimeout(() => cb(user), 0); return () => {}; };
 export const signOut = async () => {};
-export const signInWithEmailAndPassword = async () => ({ user });
+// Scripts steer sign-in from the page: window.__signInMs delays it (a real connection takes time, and a
+// double press needs that time), window.__signInFail makes it refuse with a Firebase error code, and every
+// attempt is counted on window.__signIns. Without them it signs in at once, as before.
+export const signInWithEmailAndPassword = async () => {
+  window.__signIns = (window.__signIns || 0) + 1;
+  if (window.__signInMs) await new Promise(r => setTimeout(r, window.__signInMs));
+  if (window.__signInFail) { const e = new Error('refused'); e.code = window.__signInFail; throw e; }
+  return { user };
+};
 export const createUserWithEmailAndPassword = async () => ({ user: { uid: `uid-${Date.now()}` } });
 export const getAuth = () => auth;
 export const initializeApp = () => ({});

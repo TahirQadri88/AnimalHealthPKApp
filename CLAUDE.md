@@ -326,6 +326,19 @@ see it caught. And a `min-width` or `min-height` applied to a whole class of ele
 look at what that class contains: pills built around a select, rows built to scroll, buttons
 whose only child is an icon (Tailwind's `svg {display: block}` leaves it at the left edge).
 
+## Sign-in says what it is doing (2026-12-20)
+
+The login button showed nothing while two network calls ran, so people pressed it again, and a refusal appeared only as a
+toast away from the fields. It now turns into a ring (`components/ui/SignInRing.jsx`), closes round a tick for 0.45s when
+the password is accepted (no wait under `prefers-reduced-motion`), and writes a refusal under the password field with the
+field selected. `signingInRef` is what blocks a second press: state alone is still `'idle'` in the same tick. The form is
+cleared once signed in (it used to keep the typed password in state). The shared toast has ONE timer, replaced by each
+new toast (a second one used to be cleared early by the first's), and an error stays 5s against 3s. `tools/ui-preview/
+login.html` is the signed-out page; `firebase-stub.js` takes `window.__signInMs` / `__signInFail` and counts
+`__signIns`, so a double press and a wrong password can be driven. Learned from a soft-UI login reel: the motion and the
+feedback, not the pale grey look, whose small labels fail the contrast check. Dark mode was left out: the app has no dark
+palette and every screen and contrast check would need one.
+
 ## A setting that nothing reads is a lie to the user
 
 Four Settings fields shipped doing nothing: `showBusinessNameOnReports` was read into a
