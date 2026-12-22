@@ -14,7 +14,7 @@ const AGING = {
   buckets: AGING_BUCKETS.map(b => ({ key: b.key, label: b.label })),
   rows: [
     { name: 'Ghousia Farms', phone: '0300-1234567', oldestAgeDays: 182,
-      buckets: { current: 0, d31_60: 0, d61_90: 0, d90plus: 118500 }, totalOutstanding: 118500 },
+      buckets: { current: 0, d31_60: 0, d61_90: 0, d90plus: 118500 }, totalOutstanding: 118500, lastPayment: { date: '2026-07-12', amount: 20000 } },
     { name: 'Al Shaheer Poultry', phone: '', oldestAgeDays: 45,
       buckets: { current: 4000, d31_60: 2500, d61_90: 0, d90plus: 0 }, totalOutstanding: 6500 },
   ],
@@ -88,5 +88,22 @@ describe('aging report renders on every paper size', () => {
     const html = render('a4', { ...AGING, rows: [], totals: { current: 0, d31_60: 0, d61_90: 0, d90plus: 0 }, grandTotal: 0, customerCount: 0 });
     expect(html).toContain('Nothing outstanding');
     expect(html).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe('the thermal collection list', () => {
+  const thermal = render('thermal');
+  it('says when each customer last paid, or that they never have', () => {
+    expect(thermal).toContain('Last paid 12-Jul-26, Rs. 20,000');
+    expect(thermal).toContain('No payment yet');
+  });
+  it('lists the biggest debt first', () => {
+    const swapped = render('thermal', { ...AGING, rows: [...AGING.rows].reverse() });
+    expect(swapped.indexOf('Ghousia Farms')).toBeLessThan(swapped.indexOf('Al Shaheer Poultry'));
+  });
+  it('leaves A4 as it was: its phone numbers stay, and no last-payment line', () => {
+    const a4 = render('a4');
+    expect(a4).toContain('0300-1234567');
+    expect(a4).not.toContain('Last paid');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildAgingReport, customerAging, bucketFor, summariseAging } from './receivables';
+import { buildAgingReport, customerAging, bucketFor, summariseAging, lastPaymentFor } from './receivables';
 import { customerBalance } from '../accounting/ledger';
 
 const ASOF = '2026-08-31';
@@ -242,5 +242,17 @@ describe('summariseAging', () => {
     const s = summariseAging(r.rows);
     expect(s.grandTotal).toBe(r.grandTotal);
     expect(s.totals).toEqual(r.totals);
+  });
+});
+
+describe('lastPaymentFor', () => {
+  const invoices = [billed('INV-1', '2026-08-01', 1000, 300), billed('INV-2', '2026-08-20', 500)];
+  it('is the latest of receipts and cash taken at billing', () => {
+    expect(lastPaymentFor(1, { invoices, payments: [{ id: 'REC-1', customerId: 1, date: '2026-08-10', amount: 200 }] })).toEqual({ id: 'REC-1', date: '2026-08-10', amount: 200, atBilling: false });
+    expect(lastPaymentFor(1, { invoices, payments: [] })).toEqual({ id: 'INV-1', date: '2026-08-01', amount: 300, atBilling: true });
+  });
+  it('is null when nothing was ever paid, and is carried on each aging row', () => {
+    expect(lastPaymentFor(1, { invoices: [billed('INV-2', '2026-08-20', 500)], payments: [] })).toBe(null);
+    expect(customerAging(1, data({ invoices })).lastPayment).toEqual({ id: 'INV-1', date: '2026-08-01', amount: 300, atBilling: true });
   });
 });

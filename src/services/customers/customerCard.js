@@ -8,16 +8,12 @@
 // receipts collection. On some days that is most of the money that comes in, and a card
 // that ignored it would tell you a customer who paid in full yesterday had not paid in
 // months. Same reasoning as the Collections view.
+import { latest, creditsFor, lastPaymentFor } from '../analytics/receivables';
+
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-
-// Dates are date-only strings, so same-day records tie; the higher document number is the
-// later one.
-const latest = (rows) => rows.slice().sort((a, b) =>
-  String(b.date || '').localeCompare(String(a.date || ''))
-  || String(b.id || '').localeCompare(String(a.id || '')))[0] || null;
 
 export const buildCustomerCard = (customerId, { invoices = [], payments = [], asOf } = {}) => {
   const mine = invoices.filter(o => o.customerId === customerId);
@@ -28,19 +24,9 @@ export const buildCustomerCard = (customerId, { invoices = [], payments = [], as
     ? { id: lastInv.id, date: lastInv.date, amount: num(lastInv.total) }
     : null;
 
-  // Every credit the customer has given us, from either direction.
-  const credits = [
-    ...billed.filter(o => num(o.receivedAmount) > 0).map(o => ({
-      id: `${o.id}-PAY`, ref: o.id, date: o.date, amount: num(o.receivedAmount), atBilling: true,
-    })),
-    ...payments.filter(p => p.customerId === customerId).map(p => ({
-      id: p.id, ref: p.id, date: p.date, amount: num(p.amount), atBilling: false, note: p.note || '',
-    })),
-  ];
-  const lastPay = latest(credits);
-  const lastPayment = lastPay
-    ? { id: lastPay.ref, date: lastPay.date, amount: lastPay.amount, atBilling: lastPay.atBilling }
-    : null;
+  // Every credit the customer has given us, from either direction (receivables.js).
+  const credits = creditsFor(customerId, { invoices, payments });
+  const lastPayment = lastPaymentFor(customerId, { invoices, payments });
 
   const dates = [lastInvoice?.date, lastPayment?.date].filter(Boolean);
   const lastActivityDate = dates.length ? dates.sort().reverse()[0] : null;

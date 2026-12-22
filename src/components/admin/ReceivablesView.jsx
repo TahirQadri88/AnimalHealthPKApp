@@ -1,5 +1,5 @@
 import { useState, useMemo, useContext } from 'react';
-import { Search, FileSpreadsheet, FileDown } from 'lucide-react';
+import { Search, FileSpreadsheet, FileDown, ReceiptText } from 'lucide-react';
 import { AppContext } from '../../context/AppContext';
 import { APP_NAME, getLocalDateStr, formatDateDisp, exportToCSV } from '../../helpers';
 
@@ -57,11 +57,11 @@ const exportCsv = () => {
 
 // One config drives print, PDF, image and WhatsApp text — PrintView already owns all four,
 // plus the A4 / A5 / thermal switcher. A4 opens first because the table is seven columns.
-const openPrintView = () => {
+const openPrintView = (format = 'a4') => {
   if (rows.length === 0) return showToast('Nothing to export', 'error');
   setPrintConfig({
     docType: 'report',
-    format: 'a4',
+    format,
     data: {
       title: 'Receivables Aging',
       dateFilter: `As at ${formatDateDisp(asOf)}`,
@@ -74,7 +74,7 @@ const openPrintView = () => {
         rows: rows.map(r => ({
           name: r.name, phone: r.phone || '',
           oldestAgeDays: r.oldestAgeDays, buckets: r.buckets,
-          totalOutstanding: r.totalOutstanding,
+          totalOutstanding: r.totalOutstanding, lastPayment: r.lastPayment,
         })),
         totals: shown.totals,
         grandTotal: shown.grandTotal,
@@ -97,12 +97,16 @@ return (
         {report.customerCount} customer{report.customerCount !== 1 ? 's' : ''} owing {money(report.grandTotal)} · as at {formatDateDisp(asOf)}
       </p>
     </div>
-    <div className="flex items-center gap-2 shrink-0">
+    <div className="flex flex-wrap items-center gap-2">
       <button onClick={exportCsv} title="Download as CSV (Excel)"
         className="h-11 sm:h-9 flex items-center gap-2 px-3 rounded-lg border border-kt-line bg-white text-kt-ink font-medium text-sm sm:text-xs hover:bg-kt-raised transition-colors">
         <FileSpreadsheet size={16} strokeWidth={1.5}/> CSV
       </button>
-      <button onClick={openPrintView} title="Print, PDF, image or WhatsApp text — A4, A5 or thermal"
+      <button onClick={() => openPrintView('thermal')} title="Short collection list for the 80mm printer"
+        className="h-11 sm:h-9 flex items-center gap-2 px-3 rounded-lg border border-kt-line bg-white text-kt-ink font-medium text-sm sm:text-xs hover:bg-kt-raised transition-colors">
+        <ReceiptText size={16} strokeWidth={1.5}/> Thermal slip
+      </button>
+      <button onClick={() => openPrintView('a4')} title="Print, PDF, image or WhatsApp text — A4, A5 or thermal"
         className="h-11 sm:h-9 flex items-center gap-2 px-3 rounded-lg border border-kt-line bg-white text-kt-ink font-medium text-sm sm:text-xs hover:bg-kt-raised transition-colors">
         <FileDown size={16} strokeWidth={1.5}/> PDF / Print
       </button>
