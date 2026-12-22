@@ -239,6 +239,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Print jobs ───────────────────────────────────────────────────────────
+    // "Print at shop": a phone leaves a receipt here and the shop computer prints it. Anyone active may
+    // send one in their own name; it can only move forward (queued, printing, done or failed).
+    match /printJobs/{id} {
+      allow read:   if active();
+      allow create: if active()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.status == 'queued';
+      allow update: if active()
+                    && resource.data.status in ['queued', 'printing']
+                    && request.resource.data.status in ['printing', 'done', 'failed']
+                    && request.resource.data.uid == resource.data.uid;
+      allow delete: if active();
+    }
+
     // Anything not named above is denied. New collections must be added deliberately
     // rather than inheriting access.
     match /{document=**} {

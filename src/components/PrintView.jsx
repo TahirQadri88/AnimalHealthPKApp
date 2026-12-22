@@ -55,7 +55,7 @@ const swapMapLinkForQr = (root, px = 84) => {
   return true;
 };
 
-function PrintView({ printConfig, setPrintConfig, products, customers, getCustomerLedger, getCustomerBalance, showToast, appSettings }) {
+function PrintView({ printConfig, setPrintConfig, products, customers, getCustomerLedger, getCustomerBalance, showToast, appSettings, onPrintAtShop }) {
 const { docType, format, data } = printConfig;
 const biz = appSettings || {};
 const bizName = biz.businessName || 'Khyber Traders';
@@ -746,8 +746,8 @@ const handleIosPdf = async (mono) => {
 // document's markup or in buildHtmlDoc takes part, so the measured browser route below is
 // untouched and remains the fallback for any failure.
 const directBusy = useRef(false);
-const printDirect = async () => {
-  const cfg = loadDirectSettings();
+// The printer job for this document: used by this computer's own helper, and by "Print at shop" from a phone.
+const buildJob = async (cfg) => {
   const rawUnit = (item) => findProduct(item)?.unit || item?.unit || '';
   const ops = buildThermalDoc({
     docType, docLabel, data, items: safeItems, rows: safeRows,
@@ -757,16 +757,39 @@ const printDirect = async () => {
     isAging, aging, agingBuckets, salesperson: byName,
     fmtDate: (s) => formatDateDisp(s) || '', today: formatDateDisp(getLocalDateStr()),
   });
-  if (!ops) return false;
+  if (!ops) return null;
   // The words inside the two picture blocks cannot be read back from the bytes, so the measuring
   // tool (tools/ui-preview/direct-check.mjs) asks for the lines themselves. Unset in the app.
   if (typeof window.__ktDirectLines === 'function') window.__ktDirectLines(ops);
   await loadBlockFonts();   // the brand's faces for the drawn blocks; Arial if they cannot be fetched
-  const bytes = encodeReceipt(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
+  return encodeReceipt(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
+};
+
+const printDirect = async () => {
+  const cfg = loadDirectSettings();
+  const bytes = await buildJob(cfg);
+  if (!bytes) return false;
   const r = await bridgePrint(bytes, cfg.printer);
   if (r.ok) { showToast('Sent to the thermal printer'); return true; }
   showToast(`Sharp printing did not work (${r.error}) Printing the usual way.`, 'error');
   return false;
+};
+
+const [sendingToShop, setSendingToShop] = useState(false);
+const handleShopPrint = async () => {
+  if (directBusy.current) return;
+  directBusy.current = true; setSendingToShop(true);
+  try {
+    showToast('Sending to the shop printer…');
+    // Built with the printer's full width: this phone has no calibration of its own.
+    const bytes = await buildJob({ leftDots: 0, widthDots: 0 });
+    const title = [docLabel, data?.id && docType !== 'ledger' ? data.id : data?.customerName].filter(Boolean).join(' ');
+    const r = await onPrintAtShop(bytes, title);
+    showToast(r.ok ? 'Printed at the shop' : r.error, r.ok ? 'success' : 'error');
+  } catch {
+    showToast('Could not prepare this for the printer.', 'error');
+  }
+  directBusy.current = false; setSendingToShop(false);
 };
 
 const handlePrint = () => {
@@ -1297,6 +1320,16 @@ return (
             title="Share as Image (PNG/JPG) — works with WhatsApp"
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 h-11 sm:h-9 rounded-lg border border-white/25 text-white text-sm font-medium whitespace-nowrap hover:bg-white/10 transition-colors"
           ><Image size={16} strokeWidth={1.5} className="hidden sm:block"/> Image</button>
+          {/* A phone cannot reach the thermal printer; the shop computer prints it for them. */}
+          {isThermal && onPrintAtShop && hasThermalDoc(docType, isAging) && !(loadDirectSettings().enabled && loadDirectSettings().printer) && (
+            <button
+              onClick={handleShopPrint}
+              disabled={sendingToShop}
+              data-shop-print="1"
+              title="Send to the shop computer, which prints it on the thermal printer"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 h-11 sm:h-9 rounded-lg border border-white/25 text-white text-sm font-medium whitespace-nowrap hover:bg-white/10 transition-colors disabled:opacity-60"
+            >{sendingToShop ? 'Sending…' : 'Print at shop'}</button>
+          )}
           {!isThermal && (
             <button
               onClick={handlePdf}

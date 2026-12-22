@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { SignInRing } from './components/ui/SignInRing';
 import {
-  db, auth, firebaseConfig, collection, doc, getDoc, setDoc, deleteDoc, getDocs, query, orderBy, limit, getAuth, initializeApp, deleteApp, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, authEmailFor, loginSlug
+  db, auth, firebaseConfig, collection, doc, getDoc, setDoc, deleteDoc, getDocs, query, orderBy, limit, where, onSnapshot, runTransaction, getAuth, initializeApp, deleteApp, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, authEmailFor, loginSlug
 } from './firebase';
 import { AUDIT, auditEntry, changedFields, notVoided, voidPatch, restorePatch } from './services/audit/auditLog';
 import { APP_NAME, VEHICLES } from './helpers';
@@ -28,6 +28,8 @@ import { CustomerModal } from './components/modals/CustomerModal';
 import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
 import { SyncPill } from './components/ui/SyncPill';
 import { useSyncStatus } from './hooks/useSyncStatus';
+import { usePrintStation } from './hooks/usePrintStation';
+import { sendToShop } from './lib/printQueue';
 import { RidersModal } from './components/modals/RidersModal';
 import { UserModal } from './components/modals/UserModal';
 import { ProductModal } from './components/modals/ProductModal';
@@ -776,6 +778,11 @@ const toastEl = toast && (
   </div>
 );
 
+// "Print at shop": a phone's receipt goes to the shop computer's thermal printer (lib/printQueue.js).
+const printFs = { doc, collection, setDoc, deleteDoc, onSnapshot, runTransaction, query, where };
+usePrintStation({ fs: printFs, db, uid: currentUser?.authUid, showToast });
+const printAtShop = (bytes, title) => sendToShop({ fs: printFs, db, bytes, title, uid: currentUser?.authUid, byName: currentUser?.name, online: navigator.onLine !== false });
+
 // The menu badges. Worked out once per data change, not on every keystroke of the billing
 // form, whose draft lives in this component and re-renders it.
 const navDraftCount = useMemo(() => invoices.filter(o => o.status === 'Booked' || o.status === 'Estimate').length, [invoices]);
@@ -1007,6 +1014,7 @@ return (
       getCustomerBalance={getCustomerBalance}
       showToast={showToast}
       appSettings={appSettings}
+      onPrintAtShop={printAtShop}
     />
   )}
 
