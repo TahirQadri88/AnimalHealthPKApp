@@ -5,7 +5,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, runTransaction,
-  getDocs, query, orderBy, limit,
+  getDocs, query, orderBy, limit, where,
 } from "firebase/firestore";
 import {
   getAuth,
@@ -90,7 +90,7 @@ export {
   // see docs/FIRESTORE_READS.md; it is read on demand, newest first, with a limit.
   getDocs,
   query,
-  orderBy,
+  where, orderBy,
   limit,
   getAuth,
   initializeApp,

@@ -118,6 +118,15 @@ export const ThermalDirectCard = ({ showToast = () => {} }) => {
               </span>
             </label>
           )}
+          {status.printers.length > 0 && (
+            <label className="flex items-start gap-3 p-3 rounded-lg border border-kt-line bg-kt-raised cursor-pointer">
+              <input type="checkbox" data-station-switch="1" checked={!!cfg.station} onChange={e => update({ station: e.target.checked })} className="mt-0.5 h-5 w-5 shrink-0 accent-kt-primary" />
+              <span className="text-sm text-kt-ink">
+                <span className="font-medium block">This computer prints jobs sent from phones</span>
+                <span className="text-kt-sub">Turn on at the shop computer only. A receipt sent with &quot;Print at shop&quot; then comes out of the printer above, while the app is open here.</span>
+              </span>
+            </label>
+          )}
           {busy && <p className="text-sm text-kt-sub">Sending: {busy}…</p>}
           {last && <p className={`text-sm ${last.ok ? 'text-kt-green' : 'text-kt-red'}`}>{last.ok ? `${last.what}: sent to the printer.` : `${last.what}: ${last.error}`}</p>}
           <button type="button" onClick={check} className="text-sm text-kt-sub underline underline-offset-2 min-h-11">Check the helper again</button>

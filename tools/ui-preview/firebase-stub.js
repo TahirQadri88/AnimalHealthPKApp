@@ -9,7 +9,7 @@ for (const [name, rows] of Object.entries(data)) if (Array.isArray(rows)) store[
 const listeners = {};
 const col = (n) => (store[n] ||= new Map());
 const snapshotOf = (n) => {
-  const docs = [...col(n).values()].map(v => ({ id: String(v.id), data: () => v, metadata: { hasPendingWrites: false } }));
+  const docs = [...col(n)].map(([id, v]) => ({ id: String(id), data: () => v, metadata: { hasPendingWrites: false } }));
   return { metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => docs, forEach: (f) => docs.forEach(f), docs, size: docs.length, empty: !docs.length };
 };
 const notify = (n) => (listeners[n] || []).forEach(cb => cb(snapshotOf(n)));
@@ -22,10 +22,13 @@ export const auth = { currentUser: user };
 export const collection = (_db, name) => ({ collection: name });
 export const doc = (_db, name, id) => ({ collection: name, id: String(id) });
 export const query = (ref) => ref;
+export const where = () => null;
 export const orderBy = () => null;
 export const limit = () => null;
 export const onSnapshot = (ref, opts, cb) => {
-  const f = typeof opts === 'function' ? opts : cb;
+  const g = typeof opts === 'function' ? opts : cb;
+  // A single document (ref.id) reports itself each time its collection changes.
+  const f = ref.id ? () => g(docSnap(ref)) : g;
   (listeners[ref.collection] ||= []).push(f);
   setTimeout(() => f(snapshotOf(ref.collection)), 0);
   return () => { listeners[ref.collection] = listeners[ref.collection].filter(x => x !== f); };
@@ -36,18 +39,26 @@ export const getDocs = async (ref) => snapshotOf(ref.collection);
 // Every write is recorded on window.__writes for scripts (billing-flow.mjs counts them), and
 // ?slow=<ms> delays each one, so a double tap has the time it would have on a real connection.
 const slowMs = Number(new URLSearchParams(location.search).get('slow')) || 0;
+const wire = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kt-stub-printJobs') : null;
+const share = (id) => { if (wire) wire.postMessage({ id, value: col('printJobs').get(id) || null }); };
 export const setDoc = async (ref, value, opts = {}) => {
   (window.__writes ||= []).push({ collection: ref.collection, id: ref.id, value });
   if (slowMs) await new Promise(r => setTimeout(r, slowMs));
   const prev = col(ref.collection).get(ref.id);
   col(ref.collection).set(ref.id, opts.merge ? { ...prev, ...value } : value);
   notify(ref.collection);
+  if (ref.collection === 'printJobs') share(ref.id);
 };
-export const deleteDoc = async (ref) => { col(ref.collection).delete(ref.id); notify(ref.collection); };
+export const deleteDoc = async (ref) => { col(ref.collection).delete(ref.id); notify(ref.collection); if (ref.collection === 'printJobs') share(ref.id); };
+if (wire) wire.onmessage = ({ data }) => {
+  if (data.value) col('printJobs').set(data.id, data.value); else col('printJobs').delete(data.id);
+  notify('printJobs');
+};
 export const runTransaction = async (_db, fn) => fn({
   get: async (ref) => docSnap(ref),
   set: (ref, v) => setDoc(ref, v),
   update: (ref, v) => setDoc(ref, v, { merge: true }),
+  delete: (ref) => deleteDoc(ref),
 });
 export const onAuthStateChanged = (_auth, cb) => { setTimeout(() => cb(user), 0); return () => {}; };
 export const signOut = async () => {};

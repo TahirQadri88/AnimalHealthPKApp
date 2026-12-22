@@ -326,3 +326,25 @@ describe('master data', () => {
     await assertFails(setDoc(doc(as(BARE), 'appSettings', 'main'), { businessName: 'Hijacked' }));
   });
 });
+
+describe('print jobs from a phone', () => {
+  const job = (uid, over = {}) => ({ status: 'queued', data: 'aGk=', title: 'Invoice', uid, byName: 'x', createdAt: 1, ...over });
+
+  it('any active user sends one in their own name; it moves forward and can be cleared', async () => {
+    const d = doc(as(BARE), 'printJobs', 'j1');
+    await assertSucceeds(setDoc(d, job(BARE.uid)));
+    await assertSucceeds(getDoc(doc(as(STAFF), 'printJobs', 'j1')));
+    await assertSucceeds(setDoc(doc(as(STAFF), 'printJobs', 'j1'), job(BARE.uid, { status: 'printing' })));
+    await assertSucceeds(setDoc(doc(as(STAFF), 'printJobs', 'j1'), job(BARE.uid, { status: 'done', data: '' })));
+    await assertFails(setDoc(doc(as(STAFF), 'printJobs', 'j1'), job(BARE.uid, { status: 'queued' })));
+    await assertSucceeds(deleteDoc(d));
+  });
+
+  it('not in someone else\'s name, not already printed, and nobody signed out or deactivated', async () => {
+    await assertFails(setDoc(doc(as(BARE), 'printJobs', 'j2'), job(STAFF.uid)));
+    await assertFails(setDoc(doc(as(BARE), 'printJobs', 'j3'), job(BARE.uid, { status: 'done' })));
+    await assertFails(setDoc(doc(anon(), 'printJobs', 'j4'), job('nobody')));
+    await assertFails(setDoc(doc(as(OFF), 'printJobs', 'j5'), job(OFF.uid)));
+    await assertFails(getDocs(collection(anon(), 'printJobs')));
+  });
+});

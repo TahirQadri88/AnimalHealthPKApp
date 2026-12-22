@@ -349,6 +349,17 @@ screen are unchanged and stay oldest first. The last payment is `lastPaymentFor`
 customer card (receipts and cash at billing). `ReceivablesView` has a "Thermal slip" button that opens it directly.
 The thermal aging markup is not in either thermal lock.
 
+## Print at shop: a phone prints on the shop's thermal printer
+
+The printer is on the shop PC's USB cable and the helper answers only that PC, so a phone cannot reach it. A thermal
+document now offers **Print at shop** (on any computer without the sharp switch): it builds the same printer job
+(`buildJob` in `PrintView`, shared with `printDirect`) and saves it in `printJobs`. The computer with **"This computer
+prints jobs sent from phones"** on (`usePrintStation`, per computer, localStorage) claims it in a transaction, prints it
+and reports back (`lib/printQueue.js`, pure and tested). Unclaimed after 20s, the phone cancels it; a station never
+prints a job over 10 minutes old; so no slip comes out later by surprise. The new `printJobs` rules must be pasted into
+the Firebase console by the owner (`npm run test:rules` covers them). `node tools/ui-preview/shop-print.mjs` drives a
+phone page and a station page together (the stand-in database shares `printJobs` across tabs).
+
 ## A setting that nothing reads is a lie to the user
 
 Four Settings fields shipped doing nothing: `showBusinessNameOnReports` was read into a

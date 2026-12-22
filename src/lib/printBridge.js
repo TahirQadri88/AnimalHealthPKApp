@@ -53,10 +53,15 @@ export const bridgePrint = async (bytes, printer, fetchImpl = fetch, base = BRID
 // What this device remembers about its own printer. Kept on the device, not in the shop's data: the
 // printer belongs to one computer, and a phone has none.
 const KEY = 'kt.thermal.direct';
-export const DEFAULT_DIRECT = { enabled: false, printer: '', cols: 48, leftDots: 0, widthDots: 0, mode: 'text' };
+export const DIRECT_CHANGED = 'kt-direct-changed';
+export const DEFAULT_DIRECT = { enabled: false, station: false, printer: '', cols: 48, leftDots: 0, widthDots: 0, mode: 'text' };
 export const loadDirectSettings = (store = typeof localStorage !== 'undefined' ? localStorage : null) => {
   try { return { ...DEFAULT_DIRECT, ...(JSON.parse(store.getItem(KEY)) || {}) }; } catch { return { ...DEFAULT_DIRECT }; }
 };
 export const saveDirectSettings = (s, store = typeof localStorage !== 'undefined' ? localStorage : null) => {
-  try { store.setItem(KEY, JSON.stringify({ ...DEFAULT_DIRECT, ...s })); return true; } catch { return false; }
+  try {
+    store.setItem(KEY, JSON.stringify({ ...DEFAULT_DIRECT, ...s }));
+    if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new window.Event(DIRECT_CHANGED));
+    return true;
+  } catch { return false; }
 };
