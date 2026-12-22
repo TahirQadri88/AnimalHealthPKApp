@@ -2,6 +2,7 @@
 // "Print at shop", end to end: one page stands for the phone, one for the shop computer with its switch on, and
 // a stand-in for the print helper receives the bytes. Run with the preview server on port 5174.
 import fs from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 const { chromium } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
 const out = process.argv[2] || '';
