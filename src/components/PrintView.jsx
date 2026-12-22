@@ -1581,31 +1581,33 @@ return (
             return <div>{summary}<div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: sz('8px','9px','10px') }}>Nothing outstanding.</div>{grandTotal}</div>;
           }
 
-          // Thermal: seven columns cannot fit 68mm, so each customer becomes a block. All
-          // widths stay percentage-based and every amount is allowed to wrap (CLAUDE.md).
+          // Thermal: seven columns cannot fit 68mm, so the roll carries a collection list: the biggest debt first,
+          // one line a customer (name, age of the oldest unpaid bill, amount due) and one for their last payment.
+          // The sharp printer route (lib/thermalDocs.js) lays out the same list. All widths stay percentage-based
+          // and every amount is allowed to wrap (CLAUDE.md).
           if (isThermal) {
+            const list = [...rows].sort((a, b) => (Number(b.totalOutstanding) || 0) - (Number(a.totalOutstanding) || 0));
+            const cols = (number, name, days, due, extra = {}) => (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '3px', ...extra }}>
+                <span style={{ width: '8%', flexShrink: 0 }}>{number}</span>
+                <span style={{ flex: '1 1 0', overflowWrap: 'anywhere' }}>{name}</span>
+                <span style={{ width: '13%', flexShrink: 0, textAlign: 'right' }}>{days}</span>
+                <span style={{ width: '27%', flexShrink: 0, textAlign: 'right', overflowWrap: 'anywhere' }}>{due}</span>
+              </div>
+            );
             return (
               <div>
                 {summary}
-                <div style={{ borderTop: '1px solid #1e293b' }}>
-                  {rows.map((r, i) => (
-                    <div key={i} className="keep-together" style={{ borderBottom: '1px solid #e2e8f0', padding: '4px 0' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', fontWeight: 800, fontSize: '9px' }}>
-                        <span style={{ overflowWrap: 'anywhere' }}>{i + 1}. {r.name}</span>
-                        <span style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{money(r.totalOutstanding)}</span>
-                      </div>
-                      <div style={{ fontSize: '7.5px', color: tone(r.oldestAgeDays), fontWeight: 700 }}>
-                        oldest {r.oldestAgeDays}d{r.phone ? ` · ${r.phone}` : ''}
-                      </div>
-                      {agingBuckets.filter(b => (r.buckets?.[b.key] || 0) > 0).map(b => (
-                        <div key={b.key} style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', fontSize: '7.5px', paddingLeft: '6px' }}>
-                          <span style={{ overflowWrap: 'anywhere' }}>{b.label}</span>
-                          <span style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{money(r.buckets[b.key])}</span>
-                        </div>
-                      ))}
+                {cols('#', 'Customer', 'Days', 'Due', { fontSize: '8px', fontWeight: 900, textTransform: 'uppercase', borderTop: '1.5px solid #1e293b', borderBottom: '1.5px solid #1e293b', padding: '2px 0' })}
+                {list.map((r, i) => (
+                  <div key={i} className="keep-together" style={{ borderBottom: '1px solid #cbd5e1', padding: '3px 0' }}>
+                    {cols(i + 1, <strong>{r.name}</strong>, <span style={{ color: tone(r.oldestAgeDays), fontWeight: 700 }}>{r.oldestAgeDays}</span>,
+                      <strong>{Math.round(Number(r.totalOutstanding) || 0).toLocaleString('en-US')}</strong>, { fontSize: '9px' })}
+                    <div style={{ fontSize: '7.5px', paddingLeft: '9%', color: '#475569' }}>
+                      {r.lastPayment ? `Last paid ${formatDateDisp(r.lastPayment.date)}, Rs. ${Math.round(Number(r.lastPayment.amount) || 0).toLocaleString('en-US')}` : 'No payment yet'}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
                 {grandTotal}
               </div>
             );

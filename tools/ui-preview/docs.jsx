@@ -43,7 +43,7 @@ const DATA = {
     rows: mkItems(Math.max(n, 6)).map((it, i) => ({ 'Product Name': it.name, Brand: ['Leads Pharma', 'Selmore', 'ALC'][i % 3], 'Qty Sold': it.quantity * 3, 'Revenue (Rs)': it.price * it.quantity * 3, 'Cost (Rs)': Math.round(it.price * it.quantity * 2.2), 'Gross Profit (Rs)': Math.round(it.price * it.quantity * 0.8), 'Margin %': 26.5 })) },
   aging: { title: 'Receivables Aging', dateFilter: 'As at 05-Nov-26', view: 'Aging', generatedOn: '2026-11-05', appliedFilters: { scope: 'All buckets' }, aging: {
     asOf: '2026-11-05', buckets: AGING_BUCKETS.map(b => ({ key: b.key, label: b.label })),
-    rows: [{ name: 'Ghousia Farms', phone: '0300-1234567', oldestAgeDays: 182, buckets: { current: 0, d31_60: 0, d61_90: 0, d90plus: 118500 }, totalOutstanding: 118500 }, { name: 'Al Shaheer Poultry', phone: '', oldestAgeDays: 45, buckets: { current: 4000, d31_60: 2500, d61_90: 0, d90plus: 0 }, totalOutstanding: 6500 }],
+    rows: [{ name: 'Ghousia Farms', phone: '0300-1234567', oldestAgeDays: 182, lastPayment: { date: '2026-09-12', amount: 20000 }, buckets: { current: 0, d31_60: 0, d61_90: 0, d90plus: 118500 }, totalOutstanding: 118500 }, { name: 'Al Shaheer Poultry', phone: '', oldestAgeDays: 45, buckets: { current: 4000, d31_60: 2500, d61_90: 0, d90plus: 0 }, totalOutstanding: 6500 }],
     totals: { current: 4000, d31_60: 2500, d61_90: 0, d90plus: 118500 }, grandTotal: 125000, customerCount: 2 } },
 };
 const docType = type === 'aging' ? 'report' : type;

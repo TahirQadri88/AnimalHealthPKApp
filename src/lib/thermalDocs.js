@@ -300,7 +300,8 @@ const agingReport = (m, c) => {
   const money = (n) => `Rs.${Math.round(num(n)).toLocaleString('en-US')}`;
   // The title bar already says what this is; a different title (a custom report name) still prints.
   if (d.title && String(d.title).toLowerCase() !== String(c.docLabel).toLowerCase()) m.para(d.title, { bold: true, h: 2 });
-  m.kv(`Generated ${c.fmtDate(d.generatedOn) || c.today}`, `Period: ${d.dateFilter || 'All Time'}`);
+  // One date line: the report's own "As at ..." already says when; a second "Generated" date only repeated it.
+  m.add(d.dateFilter || `As at ${c.fmtDate(d.generatedOn) || c.today}`);
   const f = d.appliedFilters || {};
   [['Brand', f.companies || f.company], ['Client', f.customers || f.customer], ['Staff', f.salespersons || f.salesperson], ['Showing', f.scope]]
     .filter(x => x[1]).forEach(([k, v]) => m.para(`${k}: ${v}`));
@@ -308,15 +309,25 @@ const agingReport = (m, c) => {
   m.rule();
   buckets.forEach(b => m.kv(b.label, money(a.totals?.[b.key])));
   m.rule('=');
+  // A collection list: one line a customer (name, age of the oldest unpaid bill, amount due) and one under it for
+  // their last payment, the biggest debt first.
   if (!rows.length) m.add('Nothing outstanding.');
-  rows.forEach((r, i) => {
-    const amt = money(r.totalOutstanding);
-    const name = wrap(`${i + 1}. ${r.name}`, COLS - amt.length - 1);
-    m.segs([{ text: padR(name[0], COLS - amt.length), bold: true }, { text: amt, bold: true }]);
-    name.slice(1).forEach(l => m.add(l, { bold: true }));
-    m.add(`   oldest ${r.oldestAgeDays}d${r.phone ? ` - ${r.phone}` : ''}`);
-    buckets.filter(b => num(r.buckets?.[b.key]) > 0).forEach(b => m.add(twoCol(`   ${b.label}`, money(r.buckets[b.key]), COLS)));
-  });
+  else {
+    const list = [...rows].sort((x, y) => num(y.totalOutstanding) - num(x.totalOutstanding));
+    const due = (r) => Math.round(num(r.totalOutstanding)).toLocaleString('en-US');
+    const numW = String(list.length).length + 2, daysW = 5, dueW = Math.max(11, ...list.map(r => due(r).length + 1));
+    const nameW = COLS - numW - daysW - dueW;
+    m.add(padR('#', numW) + padR('Customer', nameW) + padL('Days', daysW) + padL('Due', dueW), { bold: true });
+    m.rule();
+    list.forEach((r, i) => {
+      const name = wrap(r.name, nameW);
+      m.segs([{ text: padR(String(i + 1), numW) }, { text: padR(name[0], nameW), bold: true },
+        { text: padL(String(r.oldestAgeDays), daysW) }, { text: padL(due(r), dueW), bold: true }]);
+      name.slice(1).forEach(l => m.add(' '.repeat(numW) + l, { bold: true }));
+      const p = r.lastPayment;
+      m.add(' '.repeat(numW) + (p ? `Last paid ${c.fmtDate(p.date)}, Rs. ${Math.round(num(p.amount)).toLocaleString('en-US')}` : 'No payment yet'));
+    });
+  }
   m.bar(`TOTAL OUTSTANDING (${a.customerCount ?? rows.length})`, money(a.grandTotal));
 };
 

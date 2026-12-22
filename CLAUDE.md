@@ -339,6 +339,16 @@ login.html` is the signed-out page; `firebase-stub.js` takes `window.__signInMs`
 feedback, not the pale grey look, whose small labels fail the contrast check. Dark mode was left out: the app has no dark
 palette and every screen and contrast check would need one.
 
+## The receivables slip on 80mm is a collection list (2026-12-22)
+
+It printed three to six lines a customer. The owner chose: one line each (name, `Days` = age of the oldest unpaid bill,
+amount due), one line for the last payment, the biggest debt first, totals by age above and the total in the bar.
+No phone numbers or write-in lines were asked for. Both thermal routes lay it out (`thermalDocs.agingReport` for the
+sharp printer, the thermal block in `PrintView` for preview, Image, iPhone PDF and ordinary print); A4, A5, CSV and the
+screen are unchanged and stay oldest first. The last payment is `lastPaymentFor` in `receivables.js`, shared with the
+customer card (receipts and cash at billing). `ReceivablesView` has a "Thermal slip" button that opens it directly.
+The thermal aging markup is not in either thermal lock.
+
 ## A setting that nothing reads is a lie to the user
 
 Four Settings fields shipped doing nothing: `showBusinessNameOnReports` was read into a

@@ -36,7 +36,7 @@ const ALL = {
     { id: 'REC-0101', date: '28-Oct-26', desc: 'Payment Received', debit: 0, credit: 30000, balance: 75250 },
   ], data: { customerName: 'Abdul Qadir Shan Cattle', phone: '0300-1234567', dateRange: { start: '01-Oct-26', end: '05-Nov-26' }, openingBal: 58250, totalDebit: 47000, totalCredit: 30000, ledgerMode: 'detailed' } }),
   aging: () => doc({ docType: 'report', docLabel: 'Receivables Aging', isAging: true, agingBuckets: [{ key: 'b0', label: 'Current (0-30)' }, { key: 'b90', label: '90+ days' }],
-    aging: { customerCount: 2, grandTotal: 125000, totals: { b0: 6500, b90: 118500 }, rows: [{ name: `${LONG} Dairy Farm`, totalOutstanding: 118500, oldestAgeDays: 182, phone: '0300-1234567', buckets: { b90: 118500 } }, { name: 'Al Shaheer Poultry', totalOutstanding: 6500, oldestAgeDays: 12, buckets: { b0: 6500 } }] },
+    aging: { customerCount: 2, grandTotal: 125000, totals: { b0: 6500, b90: 118500 }, rows: [{ name: `${LONG} Dairy Farm`, totalOutstanding: 118500, oldestAgeDays: 182, lastPayment: { date: '12-Nov-26', amount: 20000 }, phone: '0300-1234567', buckets: { b90: 118500 } }, { name: 'Al Shaheer Poultry', totalOutstanding: 6500, oldestAgeDays: 12, buckets: { b0: 6500 } }] },
     data: { title: 'Receivables Aging', view: 'Aging', dateFilter: 'As at 05-Nov-26', generatedOn: '05-Nov-26', appliedFilters: { scope: 'All buckets' } } }),
 };
 
@@ -238,7 +238,7 @@ describe('direct thermal documents', () => {
     Object.values(ALL).forEach(make => expect(flat(make()).filter(o => o.invert || (o.segs || []).some(x => x.invert)).every(o => o.h === 2)).toBe(true));
     ['Rs. 30,000', 'Rs. 105,500', '- Rs. 250', '- Rs. 30,250', 'Rs. 75,250'].forEach(f => expect(r).toContain(f));
     const a = text(ALL.aging());
-    ['Rs.118,500', 'Rs.6,500', 'Rs.125,000', 'TOTAL OUTSTANDING (2)', 'oldest 182d - 0300-1234567'].forEach(f => expect(a).toContain(f));
+    ['Rs.118,500', 'Rs.125,000', 'TOTAL OUTSTANDING (2)', 'Last paid 12-Nov-26, Rs. 20,000', 'No payment yet'].forEach(f => expect(a).toContain(f));
     expect(a.match(/Receivables Aging/gi).length).toBe(1);
   });
 
@@ -248,5 +248,31 @@ describe('direct thermal documents', () => {
     expect(hasThermalDoc('report', false)).toBe(false);
     expect(buildThermalDoc({ ...base, docType: 'report', isAging: false, data: {} })).toBe(null);
     expect(buildThermalDoc({ ...base, docType: 'invoice', data: null })).toBe(null);
+  });
+});
+
+describe('the receivables slip for the 80mm roll', () => {
+  const row = (name, total, days, lastPayment = null) => ({ name, phone: '0300-1234567', totalOutstanding: total, oldestAgeDays: days, lastPayment, buckets: {} });
+  const slip = (rows) => previewReceipt(doc({ docType: 'report', docLabel: 'Receivables Aging', isAging: true, agingBuckets: [{ key: 'b90', label: '90+ days' }],
+    aging: { rows, totals: { b90: 1 }, grandTotal: rows.reduce((s, r) => s + r.totalOutstanding, 0), customerCount: rows.length },
+    data: { title: 'Receivables Aging', view: 'Aging', dateFilter: 'As at 22-Dec-26', generatedOn: '22-Dec-26', appliedFilters: { scope: 'All buckets' } } }));
+
+  it('lists the biggest debt first, one line a customer and one for the last payment', () => {
+    const lines = slip([row('Small', 500, 90), row('Big', 250000, 10, { date: '1-Dec-26', amount: 5000 }), row('Middle', 6500, 45)]);
+    const big = lines.findIndex(l => /^1\s+Big\s+10\s+250,000$/.test(l));
+    expect(big).toBeGreaterThan(0);
+    expect(lines[big + 1]).toBe('   Last paid 1-Dec-26, Rs. 5,000');
+    expect(lines[big + 2]).toMatch(/^2\s+Middle\s+45\s+6,500$/);
+    expect(lines[big + 3]).toBe('   No payment yet');
+    expect(lines[big + 4]).toMatch(/^3\s+Small\s+90\s+500$/);
+    expect(lines.join('\n')).not.toContain('0300-1234567');   // phone numbers were not asked for
+  });
+
+  it('wraps a long name under itself and keeps the figures on the first line; nothing over 48 letters', () => {
+    const lines = slip([row(`${LONG} Dairy Farm`, 12345678, 4000), ...Array.from({ length: 11 }, (_, i) => row(`C${i}`, 100 - i, 5))]);
+    const i = lines.findIndex(l => l.startsWith('1 '));
+    expect(lines[i]).toMatch(/\s4000\s+12,345,678$/);
+    expect(lines[i + 1]).toMatch(/^\s{4}\S/);
+    expect(lines.filter(l => l.length > 48 && !/SOFTWARE|Software/.test(l) && !/^[A-Z] /.test(l))).toEqual([]);
   });
 });

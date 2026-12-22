@@ -20,6 +20,29 @@ const num = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+// Dates are date-only strings, so same-day records tie; the higher document number is the later one.
+export const latest = (rows) => rows.slice().sort((a, b) =>
+  String(b.date || '').localeCompare(String(a.date || ''))
+  || String(b.id || '').localeCompare(String(a.id || '')))[0] || null;
+
+/**
+ * Every payment a customer has made: receipts, and cash taken at the counter when a bill was raised. The latest of
+ * them is "last paid", on the customer card and on the receivables slip alike. Counting receipts alone would say
+ * that a customer who paid in full yesterday had not paid in months.
+ */
+export const creditsFor = (customerId, { invoices = [], payments = [] } = {}) => [
+    ...invoices.filter(o => o.customerId === customerId && o.status === 'Billed' && num(o.receivedAmount) > 0).map(o => ({
+      id: `${o.id}-PAY`, ref: o.id, date: o.date, amount: num(o.receivedAmount), atBilling: true,
+    })),
+    ...payments.filter(p => p.customerId === customerId).map(p => ({
+      id: p.id, ref: p.id, date: p.date, amount: num(p.amount), atBilling: false,
+    })),
+];
+export const lastPaymentFor = (customerId, records = {}) => {
+  const last = latest(creditsFor(customerId, records));
+  return last ? { id: last.ref, date: last.date, amount: last.amount, atBilling: last.atBilling } : null;
+};
+
 const daysBetween = (fromDateStr, asOfStr) => {
   const from = new Date(fromDateStr);
   const to = new Date(asOfStr);
@@ -97,6 +120,7 @@ export const customerAging = (customerId, { customers = [], invoices = [], payme
     phone: customer.phone,
     totalOutstanding,
     oldestAgeDays: oldest,
+    lastPayment: lastPaymentFor(customerId, { invoices, payments }),
     // Credit left over after every debt is settled — the customer is in credit.
     creditBalance: pool > 0.5 ? pool : 0,
     open,
