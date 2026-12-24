@@ -33,7 +33,7 @@ if (isEdit) {
 } else {
   const recNum = await nextDocNumber('REC', getNextSeqNum(paymentsRaw, 'REC'));
   if (recNum === null) return showToast("No receipt numbers left offline. Reconnect once to reserve more.", "error");
-  const newPayment = { id: `REC-${String(recNum).padStart(4, '0')}`, customerId: Number(form.customerId), amount: Number(form.amount), discount, date: form.date, note: form.note };
+  const newPayment = { id: `REC-${String(recNum).padStart(4, '0')}`, customerId: Number(form.customerId), amount: Number(form.amount), discount, date: form.date, note: form.note, createdAt: Date.now() };
   const written = await saveToFirebase('payments', newPayment.id, newPayment);
   await logSave('payments', null, newPayment, newPayment.id);
   // The ledger updates either way — it is computed in the browser from the local cache.
