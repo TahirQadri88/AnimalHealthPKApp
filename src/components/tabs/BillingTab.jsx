@@ -19,6 +19,7 @@ import { rankProducts, customerMatches } from '../../lib/productSearch';
 import { validateInvoiceDraft } from '../../lib/invoiceValidation';
 import { useSoftKeyboard } from '../../hooks/useSoftKeyboard';
 import { InvoiceSummaryBar } from '../billing/InvoiceSummaryBar';
+import { recentFirst } from '../../lib/recentFirst';
 
 export const BillingTab = () => {
 const { getPaymentStatus, isAdmin, hasPermission, currentUser, companies, products, customers, invoices, expenses, expenseCategories, payments, appUsers, showToast, saveToFirebase, deleteFromFirebase, checkDuplicate, getCompanyName, getCustomerBalance, getCustomerLedger, generateReceiptData, billingView, setBillingView, currentInvoice, setCurrentInvoice, activeTab, setActiveTab, adminView, setAdminView, editingProduct, setEditingProduct, showProductModal, setShowProductModal, productPreFill, setProductPreFill, editingCustomer, setEditingCustomer, showCustomerModal, setShowCustomerModal, showPaymentModal, setShowPaymentModal, selectedCustomerForPayment, setSelectedCustomerForPayment, showLedgerModal, setShowLedgerModal, selectedLedgerId, setSelectedLedgerId, showExpenseCatModal, setShowExpenseCatModal, showUserModal, setShowUserModal, editingUser, setEditingUser, setPrintConfig, printConfig, setShowCreditNoteModal, setEditingCreditNote, showConfirm, riders, vehicleTypes, transportCompanies, showPrompt, voidRecord, logSave, invoicesRaw, logDelete, nextDocNumber, billingCloseRef, confirmDialog } = useContext(AppContext);
@@ -155,6 +156,8 @@ if (!finalInvoice.id || converting) {
   const nextNum = await nextDocNumber(prefix, clientGuess);
   if (nextNum === null) return showToast("No document numbers left offline. Reconnect once to reserve more.", "error");
   finalInvoice.id = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+  // When it was made, for the recent lists (lib/recentFirst.js). Editing keeps it, so a bill does not jump.
+  finalInvoice.createdAt = Date.now();
   // The date is left exactly as the form has it. Conversion must not silently re-date a
   // document whose date the user can see and edit.
   if (!finalInvoice.date) finalInvoice.date = getLocalDateStr();
@@ -647,11 +650,7 @@ return (
 </div>
 </div>
 <div className="flex-1 overflow-y-auto space-y-2 pb-24 pr-1">
-{filtered.slice().sort((a, b) => {
-  const d = (b.date||'').localeCompare(a.date||'');
-  if (d !== 0) return d;
-  return (parseInt((b.id||'').replace(/\D/g,''))||0) - (parseInt((a.id||'').replace(/\D/g,''))||0);
-}).map(o => (
+{filtered.slice().sort(recentFirst).map(o => (
 <div key={o.id} className="bg-white px-5 py-4 rounded-xl border border-kt-line shadow-[0_1px_2px_rgba(20,20,20,0.05)] hover:shadow-[0_6px_20px_rgba(20,20,20,0.07)] transition-shadow">
 <div className="flex justify-between gap-4">
 <div className="min-w-0"><h4 className="font-medium text-kt-blue text-base truncate">{o.customerName}</h4></div>
@@ -665,7 +664,7 @@ return (
 {o.status==='Billed' && (() => { const ps = getPaymentStatus(o); return <span className={`inline-flex items-center h-6 px-2 rounded-md text-xs font-medium ${ps==='Paid'?'bg-kt-green/10 text-kt-green':ps==='Partial'?'bg-kt-amber/10 text-kt-amber':'bg-kt-red/10 text-kt-red'}`}>{ps==='Pending'?'Unpaid':ps}</span>; })()}</div>
 <div className="flex gap-1 w-full justify-between sm:w-auto sm:justify-end">
 {o.status === 'Estimate' && hasPermission('issueInvoices') && <button onClick={async () => { await saveToFirebase('invoices', o.id, {...o, status: 'Booked'}); showToast('Converted to Draft Order'); }} title="Convert to Draft Order" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><Save size={16} strokeWidth={1.5}/></button>}
-{(o.status === 'Estimate' || o.status === 'Booked') && hasPermission('issueInvoices') && <button onClick={async () => { const invGuess = getNextSeqNum(invoicesRaw, 'INV'); const invNum = await nextDocNumber('INV', invGuess); if (invNum === null) return showToast("No invoice numbers left offline. Reconnect once to reserve more.", "error"); const newId = `INV-${String(invNum).padStart(4, '0')}`; const issued = {...o, id: newId, status: 'Billed', date: getLocalDateStr()}; await saveToFirebase('invoices', newId, issued); await logSave('invoices', null, issued, newId); await deleteFromFirebase('invoices', o.id); await logDelete('invoices', o, `Issued as ${newId}`, o.id); showToast(`Converted to Invoice: ${newId}`); }} title="Issue as Invoice" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><ReceiptText size={16} strokeWidth={1.5}/></button>}
+{(o.status === 'Estimate' || o.status === 'Booked') && hasPermission('issueInvoices') && <button onClick={async () => { const invGuess = getNextSeqNum(invoicesRaw, 'INV'); const invNum = await nextDocNumber('INV', invGuess); if (invNum === null) return showToast("No invoice numbers left offline. Reconnect once to reserve more.", "error"); const newId = `INV-${String(invNum).padStart(4, '0')}`; const issued = {...o, id: newId, status: 'Billed', date: getLocalDateStr(), createdAt: Date.now()}; await saveToFirebase('invoices', newId, issued); await logSave('invoices', null, issued, newId); await deleteFromFirebase('invoices', o.id); await logDelete('invoices', o, `Issued as ${newId}`, o.id); showToast(`Converted to Invoice: ${newId}`); }} title="Issue as Invoice" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><ReceiptText size={16} strokeWidth={1.5}/></button>}
 {o.status === 'Billed' && hasPermission('salesReturns') && <button onClick={() => { setEditingCreditNote({customerId: o.customerId, id: o.id}); setShowCreditNoteModal(true); }} title="Issue Credit Note / Return" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><RotateCcw size={16} strokeWidth={1.5}/></button>}
 {(hasPermission('viewLedger') || String(o.salespersonId) === String(currentUser?.id)) && <button onClick={() => { setSelectedLedgerId(o.customerId); setShowLedgerModal(true); }} title="Customer Ledger" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><BookOpen size={16} strokeWidth={1.5}/></button>}
 {(isAdmin || (hasPermission('editOwnInvoices') && String(o.salespersonId) === String(currentUser?.id))) && o.status !== 'CreditNote' && <button onClick={() => { setCurrentInvoice(o); setBillingView('form'); }} title="Edit" className="w-9 h-9 flex items-center justify-center rounded-md text-kt-sub hover:bg-kt-raised hover:text-kt-ink transition-colors"><Edit size={16} strokeWidth={1.5}/></button>}

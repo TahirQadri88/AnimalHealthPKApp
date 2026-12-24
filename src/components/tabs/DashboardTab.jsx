@@ -5,6 +5,7 @@ import { FilterSelect } from '../ui/FilterSelect';
 import { getLocalDateStr, formatDateDisp, checkDateFilter } from '../../helpers';
 import { netBilled, topProducts, momChangePct } from '../../services/analytics/dashboard';
 import { productsNeedingCost, billsAffected } from '../../lib/costPending';
+import { recentFirst } from '../../lib/recentFirst';
 
 export const DashboardTab = () => {
 const { getPaymentStatus, isAdmin, hasPermission, currentUser, companies, products, customers, invoices, expenses, expenseCategories, payments, appUsers, showToast, saveToFirebase, deleteFromFirebase, checkDuplicate, getCompanyName, getCustomerBalance, getCustomerLedger, generateReceiptData, billingView, setBillingView, currentInvoice, setCurrentInvoice, activeTab, setActiveTab, adminView, setAdminView, analyticsView, setAnalyticsView, editingProduct, setEditingProduct, showProductModal, setShowProductModal, productPreFill, setProductPreFill, editingCustomer, setEditingCustomer, showCustomerModal, setShowCustomerModal, showPaymentModal, setShowPaymentModal, selectedCustomerForPayment, setSelectedCustomerForPayment, showLedgerModal, setShowLedgerModal, selectedLedgerId, setSelectedLedgerId, showExpenseCatModal, setShowExpenseCatModal, showUserModal, setShowUserModal, editingUser, setEditingUser, setPrintConfig, printConfig, showConfirm } = useContext(AppContext);
@@ -58,17 +59,17 @@ const topReceivables = useMemo(() => {
 // Uses visibleInvoices so staff only see their own activity
 const recentActivity = useMemo(() => {
   const invEntries = visibleInvoices.filter(o => checkDateFilter(o.date, dateFilter)).map(o => ({
-    id: o.id, date: o.date, customerName: o.customerName, amount: o.total,
+    id: o.id, date: o.date, createdAt: o.createdAt, customerName: o.customerName, amount: o.total,
     kind: o.status === 'Billed' ? 'invoice' : o.status === 'Estimate' ? 'estimate' : o.status === 'CreditNote' ? 'creditnote' : 'draft',
     paymentStatus: getPaymentStatus(o), raw: o
   }));
   const payEntries = (ownOnly ? [] : payments).filter(p => checkDateFilter(p.date, dateFilter)).map(p => ({
-    id: p.id, date: p.date,
+    id: p.id, date: p.date, createdAt: p.createdAt,
     customerName: customers.find(c => c.id === p.customerId)?.name || 'Unknown',
     amount: Number(p.amount), kind: 'payment', note: p.note, raw: p
   }));
   return [...invEntries, ...payEntries]
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    .sort(recentFirst)
     .slice(0, 8);
 }, [visibleInvoices, payments, customers, dateFilter, ownOnly]);
 

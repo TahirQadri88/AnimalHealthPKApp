@@ -101,6 +101,7 @@ const save = async () => {
     total: grandTotal,
     reason: form.reason || '',
     status: 'CreditNote',
+    ...(existingCN ? (existingCN.createdAt ? { createdAt: existingCN.createdAt } : {}) : { createdAt: Date.now() }),
     // Editing a credit note must not move it to whoever corrected it.
     salespersonId: existingCN?.salespersonId ?? currentUser.id,
     salespersonName: existingCN?.salespersonName ?? currentUser.name,

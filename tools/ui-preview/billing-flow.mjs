@@ -123,6 +123,10 @@ for (const dw of [1280, 1920]) await section(`desktop ${dw}`, async () => {
   check(order.join() === '101,102,108,109,105,102_bonus', `saved lines keep the order added (${order.join()})`);
   check((inv[0]?.value.items || []).every(i => typeof i.quantity === 'number' && typeof i.price === 'number'), 'saved quantities and rates are numbers');
   check(!(await page.$('[data-billing-form]')), 'the form closes after saving');
+  // The bill just made heads the list, whatever number its device had reserved (lib/recentFirst.js).
+  check(typeof inv[0]?.value.createdAt === 'number', 'the new bill records when it was made');
+  const first = await page.locator('span.font-mono >> visible=true').first().innerText();
+  check(first === inv[0]?.id, `the new bill is at the top of the list (${first})`);
 
   // Escape on a changed draft asks; Escape on the question cancels only the question.
   await page.click('button:has-text("New invoice") >> visible=true');
