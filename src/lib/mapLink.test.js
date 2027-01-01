@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import jsQR from 'jsqr';
-import { scanTarget, qrMatrix, qrCell, qrPath, qrSvgMarkup } from './mapLink';
+import { scanTarget, dispatchMap, qrMatrix, qrCell, qrPath, qrSvgMarkup } from './mapLink';
 
 const LONG = 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825,94227247,94227248,94231188,47071704,47069508,94218641,94282134,94203019,47084304&g_st=ipc';
 
@@ -19,6 +19,29 @@ describe('the map link a rider scans', () => {
     ['', null, undefined, 'Near the big mosque', 'maps.example/abc', 'javascript:alert(1)', 'https://x.test/a b'].forEach(v => expect(scanTarget(v)).toBe(''));
     expect(scanTarget(`https://x.test/${'a'.repeat(500)}`)).toBe('');
     expect(scanTarget('https://x.test/?q=124.5,67.1')).toBe('https://x.test/?q=124.5,67.1');   // not coordinates: carried as a plain link
+  });
+
+  it('finds a Google Maps link among words, without its https://, or as bare coordinates', () => {
+    const at = 'https://maps.google.com/?q=24.927,67.123';
+    ['Dropped pin https://maps.google.com/?q=24.927,67.123', 'maps.google.com/?q=24.927,67.123', '24.927, 67.123', '(24.927,67.123)', 'Shop\nhttps://www.google.com/maps/@24.927,67.123,17z'].forEach(v => expect(scanTarget(v), v).toBe(at));
+    expect(scanTarget('Location: https://maps.app.goo.gl/AbC12.')).toBe('https://maps.app.goo.gl/AbC12');
+    expect(scanTarget('maps.app.goo.gl/AbC12')).toBe('https://maps.app.goo.gl/AbC12');
+    ['see https://x.test/a', 'maps.google.com.x.test/a', 'notgoogle.com/maps', 'google.com/mail', '12, 14', '0300, 1234567', '124.927, 67.123'].forEach(v => expect(scanTarget(v), v).toBe(''));
+  });
+
+  it('a dispatch note: the bill first, then the customer as saved today, never for a changed address', () => {
+    const A = 'https://maps.app.goo.gl/A', B = 'https://maps.app.goo.gl/B';
+    const bill = (cd, more) => ({ customerId: 7, customerDetails: { address1: 'Shop 1, Sample Road', address2: 'Farm 2', ...cd }, ...more });
+    const cust = (c) => [{ id: '7', address1: 'Shop 1,  sample road ', address2: 'Farm 2', ...c }];
+    expect(dispatchMap(bill({ map1: A }), cust({ map1: B }))).toBe(A);
+    expect(dispatchMap(bill({}), cust({ map1: B }))).toBe(B);
+    expect(dispatchMap(bill({ address1: `Shop 1 ${A}` }), cust({ map1: B }))).toBe(A);
+    expect(dispatchMap(bill({}), cust({ address1: `Shop 1, Sample Road ${B}` }))).toBe(B);
+    expect(dispatchMap(bill({}), cust({ address1: 'Shop 9, Other Road', map1: B }))).toBe('');
+    expect(dispatchMap(bill({}, { deliveryAddressKey: 'address2' }), cust({ map1: A }))).toBe('');
+    expect(dispatchMap(bill({}, { deliveryAddressKey: 'address2' }), cust({ map1: A, map2: B }))).toBe(B);
+    expect(dispatchMap(bill({}), [])).toBe('');
+    expect(dispatchMap(undefined, undefined)).toBe('');
   });
 
   // The proof that matters: draw the code the way the printer block does (black squares on white, a

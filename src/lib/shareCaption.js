@@ -10,7 +10,7 @@
 //
 // Pure. PrintView hands over the figures it already worked out for the screen, so the caption cannot
 // disagree with the document it is sent with.
-import { scanTarget } from './mapLink';
+import { dispatchMap } from './mapLink';
 import { contactName } from './dispatchLayout';
 
 const num = (v) => Number(v) || 0;
@@ -66,7 +66,7 @@ export const buildShareCaption = (c) => {
     // The link saved for the address, or one pasted into the address itself. Cut down to its
     // coordinates where it has them: a short link is one a rider can see is a map.
     const rawMap = (second ? cd.map2 : cd.map1) || (String(rawAddr || '').match(/https?:\/\/\S+/i) || [])[0] || '';
-    const map = scanTarget(rawMap) || String(rawMap).trim();
+    const map = dispatchMap(d, c.customers) || String(rawMap).trim();
     const t = c.dispatchTotals || {};
     head(`Dispatch note ${d.id || ''}`, date(d.date));
     who();

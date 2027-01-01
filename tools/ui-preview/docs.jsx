@@ -18,7 +18,9 @@ const mkItems = (k) => Array.from({ length: k }, (_, i) => ({ productId: 10 + i,
 const items = mkItems(n);
 const total = items.reduce((s, i) => s + i.price * i.quantity, 0);
 const CUST_ID = Number(q.get('custid') || 1);   // ?custid=1773230565823 reproduces a real timestamp-style id
-const customers = [{ id: CUST_ID, name: 'Abdul Qadir Shan Cattle', openingBalance: 58250, phone: '0300-1234567' }];
+const customers = [{ id: CUST_ID, name: 'Abdul Qadir Shan Cattle', openingBalance: 58250, phone: '0300-1234567', address1: 'Shop 12, Landhi, Karachi',
+  // ?latemap=1: the link was added to the customer after the bill was saved.
+  ...(q.get('latemap') ? { map1: 'Dropped pin maps.google.com/?q=24.9279444,67.1239722' } : {}) }];
 const invoices = [
   { id: 'INV-8801', date: '2026-10-20', customerId: CUST_ID, customerName: 'Abdul Qadir Shan Cattle', status: 'Billed', total: 47000, receivedAmount: 0, items: mkItems(3) },
   { id: 'INV-8812', date: '2026-11-03', customerId: CUST_ID, customerName: 'Abdul Qadir Shan Cattle', status: 'Billed', total, receivedAmount: 20000, salespersonName: 'Ghousia', deliveryBilled: 400, vehicle: 'Rider', items },

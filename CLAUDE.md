@@ -357,6 +357,9 @@ draws each part on a canvas on one grid: text starts on L, and the date, QR, pho
 no screen capture and no CDN) both come from it, so they cannot drift. Each part carries plain printer lines as its
 fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as nonsense). The policy's words live in
 `lib/returnPolicy.js`. The estimate, credit note, receipt and ledger are as they were.
+**The map QR has one source, `dispatchMap` (`lib/mapLink.js`)**: the bill's link, a link in its address, then the client's
+link as saved today if the address is unchanged (a bill copies the client when saved, so a link added later was lost and
+the QR silently missing). No usable link: the preview says which field to fill, above the document, never on it.
 **"N/A" is never a contact person** (`contactName`): paper, image, A4/A5, caption and WhatsApp text show the phone alone.
 The thermal preview, ordinary browser print, Save / Share file and iPhone PDF still show the old layout and "N/A",
 because that markup is locked. `docs.html?type=dispatch&contact=N/A&courier=1&map=1` renders the variants.

@@ -9,7 +9,7 @@ import { buildPdf, pageBreaks } from '../lib/pdfFile';
 import { isIOS } from '../lib/platform';
 import { staffPrintName } from '../lib/staffNames';
 import { buildShareCaption } from '../lib/shareCaption';
-import { scanTarget, qrPath, qrSvgMarkup } from '../lib/mapLink';
+import { scanTarget, dispatchMap, qrPath, qrSvgMarkup } from '../lib/mapLink';
 import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
@@ -197,6 +197,10 @@ const getDispatchParts = (item) => {
   });
 };
 
+// Where a dispatch note's map code points, or ''. One answer for the document, the paper, the image and the messages.
+const mapTarget = docType === 'dispatch' ? dispatchMap(data, customers) : '';
+const withoutLinks = (s) => String(s || '').replace(/https?:\/\/\S+/gi, '').trim();
+
 const safeStr = (s) => String(s ?? '').replace(/[^a-zA-Z0-9_\-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
 
 const getFileName = () => {
@@ -226,7 +230,7 @@ const getShareCaption = () => {
   const dItems = docType === 'dispatch' ? safeItems : [];
   const parts = dItems.map(getDispatchParts);
   return buildShareCaption({
-    docType, data, heading: showBizName ? bizName : bizAppName, fmtDate: (v) => formatDateDisp(v) || '',
+    docType, data, customers, heading: showBizName ? bizName : bizAppName, fmtDate: (v) => formatDateDisp(v) || '',
     showPrevBal, invoiceLedger: getInvoiceLedger(), creditLedger: docType === 'creditnote' ? getCreditNoteLedger() : null,
     dispatchTotals: {
       skus: dItems.length, units: dItems.reduce((s, i) => s + (Number(i.quantity) || 0), 0),
@@ -313,8 +317,8 @@ const generateShareText = () => {
     if (contact) add(contact);
     const _addrKey = data.deliveryAddressKey || 'address1';
     const _addr = _addrKey === 'address2' ? cd.address2 : cd.address1;
-    const _map = _addrKey === 'address2' ? cd.map2 : cd.map1;
-    if (_addr) add(_addr);
+    const _map = mapTarget || (_addrKey === 'address2' ? cd.map2 : cd.map1);
+    if (_addr) add(mapTarget ? withoutLinks(_addr) : _addr);
     if (_map) add(_map);
     add('', `Delivery by: *${data.vehicle || 'N/A'}*`);
     // Driven by what the invoice actually holds, not by hardcoded method names: a custom courier type
@@ -754,7 +758,7 @@ const contactShown = isThermal ? (data?.customerDetails?.contactPerson || (data?
 const layoutContext = () => {
   const rawUnit = (item) => findProduct(item)?.unit || item?.unit || '';
   return {
-    docType, docLabel, data, items: safeItems, rows: safeRows,
+    docType, docLabel, data, customers, items: safeItems, rows: safeRows,
     showBizName, bizName, bizTagline, bizContact, showPrevBal,
     invoiceLedger: getInvoiceLedger(), creditLedger: getCreditNoteLedger(),
     getDispatchParts, unitLabelOf: (item) => (isValidUnit(rawUnit(item)) ? rawUnit(item) : ''),
@@ -1383,6 +1387,11 @@ return (
     </div>
   )}
 
+  {/* A note without a map code says why, here and never on the document. */}
+  {docType === 'dispatch' && !mapTarget && (
+    <p className="no-print font-ui text-sm text-kt-sub text-center px-3 pt-3">No map QR: add Google Maps Link {data?.deliveryAddressKey === 'address2' ? 2 : 1} to this client.</p>
+  )}
+
   {/* If the browser itself prints this screen (Safari's Share > Print, Ctrl+P), it adds its own header and footer,
       including the page address, which no page can switch off on an iPhone. So the screen prints as a short
       notice instead of a document; the app's own Print and PDF buttons are the way to get one. */}
@@ -1467,8 +1476,10 @@ return (
               )}
               {(() => {
                 const useKey = data.deliveryAddressKey || 'address1';
-                const addr = useKey === 'address2' ? data.customerDetails.address2 : data.customerDetails.address1;
-                const mapLink = useKey === 'address2' ? data.customerDetails.map2 : data.customerDetails.map1;
+                const rawAddr = useKey === 'address2' ? data.customerDetails.address2 : data.customerDetails.address1;
+                const onPaper = !isThermal && mapTarget;   // thermal's markup is locked: only what the bill itself holds
+                const addr = onPaper ? withoutLinks(rawAddr) : rawAddr;
+                const mapLink = onPaper || (useKey === 'address2' ? data.customerDetails.map2 : data.customerDetails.map1);
                 return (<>
                   {addr && <div style={{ color: '#1e3a5f' }}>{addr}</div>}
                   {mapLink && (() => {
