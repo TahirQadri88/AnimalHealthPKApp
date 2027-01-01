@@ -8,7 +8,8 @@
 // enriched items, pack split), so the paper cannot disagree with the preview. Nothing is computed
 // here that the preview computes differently; tools/ui-preview/direct-check.mjs compares the two.
 import { wrap, twoCol, padL, padR } from './thermalText';
-import { scanTarget } from './mapLink';
+import { dispatchParts } from './dispatchLayout';
+import { POLICY } from './returnPolicy';
 
 export const COLS = 48;
 export const SMALL_COLS = 64;
@@ -101,10 +102,10 @@ const finePrint = (m, heading, text) => { m.add(''); m.add(heading, { bold: true
 
 const returnPolicy = (m, c) => {
   m.add('');
-  m.add('"No" Return / Exchange Policy on Some Items', { bold: true });
-  m.small('To ensure "Reliable, Authentic & Storage Maintained" Vet. Medical Supplies, there is a No Return / No Exchange policy for the following items:');
-  m.small('1. Vaccines   2. Sprays   3. Imported Products   4. Surgical Items');
-  m.small('5. Items with <6 Months Expiry   6. Damaged / Soiled Package');
+  m.add(POLICY.title, { bold: true });
+  m.small(POLICY.text);
+  m.small(POLICY.list.slice(0, 4).join('   '));
+  m.small(POLICY.list.slice(4).join('   '));
   if (c.showBizName) m.small(plain(`${c.bizName}${c.bizTagline ? ` - ${c.bizTagline}` : ''}`));
 };
 
@@ -154,65 +155,39 @@ const creditnote = (m, c) => {
   finePrint(m, 'Credit Note Acknowledgement', "This credit note reduces the customer's outstanding balance by the amount shown above. The returned goods have been accepted subject to inspection and verification.");
 };
 
+// Drawn in boxes (lib/dispatchLayout.js), one picture a part. Each carries the plain lines that print where
+// it cannot be drawn: item, quantity and unit in columns, as the note was before the boxes.
+const NOTE_LINES = {
+  title: (m, p) => { m.add('='.repeat(COLS)); m.add(centre(String(p.title).toUpperCase()), { bold: true }); m.add('='.repeat(COLS)); m.kv(`No: ${p.ref || '-'}`, p.date, { bold: true }); },
+  // The code to scan has no letters in its place, on purpose: a web address never prints on a document.
+  deliver: (m, p) => { m.para(p.name, { bold: true }); p.details.forEach(d => m.para(d.text, { bold: !!d.bold })); },
+  carrier: (m, p) => {
+    m.rule(); m.add(p.label, { bold: true });
+    p.rows.forEach(([l, r]) => { if (l.length + r.length < COLS) m.kv(l, r); else { m.para(l); if (r) m.add(padL(r, COLS)); } });
+  },
+  gap: () => {},
+  head: (m) => { m.rule(); m.add(padR('Item', DNAME_W) + padL('Qty', DQTY_W) + ' Unit', { bold: true }); m.rule(); },
+  item: (m, p) => {
+    const name = wrap(p.name, DNAME_W), unit = p.unit.slice(0, DUNIT_W);
+    m.segs([{ text: padR(name[0], DNAME_W) }, { text: padL(p.qty, DQTY_W), bold: true }, { text: unit ? ` ${unit}` : '' }]);
+    name.slice(1).forEach(l => m.add(l));
+    if (p.pack) m.add(padL(p.pack, COLS), { bold: true });
+  },
+  total: (m, p) => { m.rule(); m.kv(p.left, p.right, { bold: true }); if (p.split) m.add(padL(p.split, COLS), { bold: true }); },
+  notes: (m, p) => { m.rule(); m.add('Notes', { bold: true }); p.text.forEach(t => m.para(t)); },
+};
 const dispatch = (m, c) => {
-  const d = c.data, items = c.items, cd = d.customerDetails;
-  meta(m, c);
-  if (cd) {
-    if (cd.contactPerson || cd.phone) m.para(`${cd.contactPerson || 'N/A'}${cd.phone ? ` - ${cd.phone}` : ''}`);
-    const second = (d.deliveryAddressKey || 'address1') === 'address2';
-    // The map link is never printed as letters: three lines nobody can type from paper, and a web
-    // address on a document. It goes as a code the rider scans. It has no plain-letter fallback on
-    // purpose: where the code cannot be drawn, nothing prints in its place.
-    const addr = second ? cd.address2 : cd.address1;
-    if (addr) m.para(addr, { bold: true });
-    const scan = scanTarget(second ? cd.map2 : cd.map1);
-    if (scan) m.ops.push({ block: { kind: 'qr', text: scan, caption: 'Scan for map location' }, fallback: [] });
-  }
-  m.rule();
-  m.kv('Method', d.vehicle || 'N/A', { bold: true });
-  if (d.transportCompany) {
-    m.kv('Transport Co', d.transportCompany);
-    if (d.biltyNumber) m.kv('Consignment No', d.biltyNumber, { bold: true });
-  }
-  if (d.driverName) {
-    m.kv(d.transportCompany ? 'Booked By' : 'Rider / Driver', d.driverName);
-    if (d.driverPhone) m.kv('Phone', d.driverPhone);
-  }
-  m.rule();
-  m.add(padR('Item', DNAME_W) + padL('Qty', DQTY_W) + ' Unit', { bold: true });
-  m.rule();
-  if (!items.length) m.add('No items');
-  let units = 0, packs = 0, bags = 0, loose = 0;
-  items.forEach(it => {
-    const p = c.getDispatchParts(it);
-    units += num(it.quantity); packs += p.boxes; bags += p.bags; loose += p.loose;
-    const unit = String(c.unitLabelOf(it) || '').slice(0, DUNIT_W);
-    const name = wrap(`${it?.name || '-'}${it?.isBonus ? ' (Bonus)' : ''}`, DNAME_W);
-    // Everything at normal height. The printer's tall letters came out thin and stretched on paper
-    // and left each name sitting low beside its quantity.
-    m.segs([{ text: padR(name[0], DNAME_W) }, { text: padL(String(p.qty), DQTY_W), bold: true }, { text: unit ? ` ${unit}` : '' }]);
-    const rest = name.slice(1);
-    const pack = p.uib > 1 && p.boxes > 0 ? `${p.boxes} ${p.boxes === 1 ? 'Pack' : 'Packs'}${p.loose > 0 ? ` + ${p.loose} Loose` : ''}` : '';
-    if (pack) {
-      // The pack split goes under the quantity, beside the name's next line when there is room for both.
-      const left = rest[0] || '';
-      if (left.length + 1 + pack.length <= COLS) { rest.shift(); m.segs([{ text: padR(left, COLS - pack.length) }, { text: pack, bold: true }]); }
-      else m.add(padL(pack, COLS), { bold: true });
-    }
-    rest.forEach(l => m.add(l));
+  dispatchParts(c).forEach(note => {
+    const plainLines = maker();
+    NOTE_LINES[note.part](plainLines, note);
+    m.ops.push({ block: { kind: 'note', note }, fallback: plainLines.ops });
   });
-  m.rule();
-  if (items.length) {
-    m.kv(`Total SKUs: ${items.length}`, `${units} units total`, { bold: true });
-    if (packs > 0 || bags > 0) {
-      const parts = [];
-      if (packs > 0) parts.push(`${packs} ${packs === 1 ? 'Pack' : 'Packs'}`);
-      if (bags > 0) parts.push(`${bags} ${bags === 1 ? 'Bag' : 'Bags'}`);
-      if (loose > 0) parts.push(`${loose} Loose`);
-      m.add(padL(parts.join('   '), COLS), { bold: true });
-    }
-  }
-  notes(m, c); returnPolicy(m, c);
+  // The fine print in the printer's small letter, which stays crisp, started level with the text in the boxes.
+  const inset = (text, style) => wrap(text, SMALL_COLS - 4).forEach(l => m.add(`  ${l}`, { small: true, ...style }));
+  m.add('');
+  inset(POLICY.title, { bold: true });
+  inset(POLICY.text);
+  for (let i = 0; i < POLICY.list.length; i += 2) m.add(`  ${padR(POLICY.list[i], 32)}${POLICY.list[i + 1] || ''}`, { small: true });
 };
 
 const receipt = (m, c) => {
@@ -347,7 +322,8 @@ export const buildThermalDoc = (c) => {
   if (!c?.data || !hasThermalDoc(c.docType, c.isAging)) return null;
   const m = maker();
   const ctx = { items: [], rows: [], fmtDate: (s) => String(s || ''), today: '', unitLabelOf: () => '', getDispatchParts: () => ({ qty: 0, uib: 1, boxes: 0, loose: 0, bags: 0 }), invoiceLedger: { prevBalance: 0, received: 0, netBalance: 0 }, creditLedger: { prevBalance: 0, newBalance: 0 }, ...c };
-  masthead(m, ctx); title(m, ctx);
+  masthead(m, ctx);
+  if (ctx.docType !== 'dispatch') title(m, ctx);   // the dispatch note's title shares a line with its number and date
   (ctx.docType === 'report' ? agingReport : BUILDERS[ctx.docType])(m, ctx);
   footer(m, ctx);
   return m.ops;

@@ -11,6 +11,7 @@
 // Pure. PrintView hands over the figures it already worked out for the screen, so the caption cannot
 // disagree with the document it is sent with.
 import { scanTarget } from './mapLink';
+import { contactName } from './dispatchLayout';
 
 const num = (v) => Number(v) || 0;
 const rs = (v) => `Rs. ${num(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -69,7 +70,7 @@ export const buildShareCaption = (c) => {
     const t = c.dispatchTotals || {};
     head(`Dispatch note ${d.id || ''}`, date(d.date));
     who();
-    add([cd.contactPerson, cd.phone].filter(Boolean).join(', '), cleanAddress(rawAddr), map);
+    add([contactName(cd.contactPerson), cd.phone].filter(Boolean).join(', '), cleanAddress(rawAddr), map);
     // How it travels: the courier and its consignment number, or the rider.
     const person = d.driverName ? `${d.driverName}${d.driverPhone ? `, ${d.driverPhone}` : ''}` : '';
     if (d.transportCompany || d.biltyNumber) add(`${d.transportCompany || d.vehicle || 'Courier'}${d.biltyNumber ? `, consignment ${d.biltyNumber}` : ''}`);

@@ -14,6 +14,8 @@ import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
 import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
+import { contactName } from '../lib/dispatchLayout';
+import { dispatchImage } from '../lib/dispatchImage';
 
 // Format: 'thermal' | 'a5' | 'a4'
 //
@@ -307,7 +309,7 @@ const generateShareText = () => {
     head(`Dispatch note ${data.id}`);
     add(d(data.date), '', `Customer: *${data.customerName}*`);
     const cd = data.customerDetails || {};
-    const contact = [cd.contactPerson, cd.phone].filter(Boolean).join(' · ');
+    const contact = [contactName(cd.contactPerson), cd.phone].filter(Boolean).join(' · ');
     if (contact) add(contact);
     const _addrKey = data.deliveryAddressKey || 'address1';
     const _addr = _addrKey === 'address2' ? cd.address2 : cd.address1;
@@ -746,17 +748,24 @@ const handleIosPdf = async (mono) => {
 // document's markup or in buildHtmlDoc takes part, so the measured browser route below is
 // untouched and remains the fallback for any failure.
 const directBusy = useRef(false);
-// The printer job for this document: used by this computer's own helper, and by "Print at shop" from a phone.
-const buildJob = async (cfg) => {
+const contactShown = isThermal ? (data?.customerDetails?.contactPerson || (data?.customerDetails?.phone ? 'N/A' : '')) : contactName(data?.customerDetails?.contactPerson);
+
+// Everything the drawn layouts need, exactly as the document on screen has worked it out.
+const layoutContext = () => {
   const rawUnit = (item) => findProduct(item)?.unit || item?.unit || '';
-  const ops = buildThermalDoc({
+  return {
     docType, docLabel, data, items: safeItems, rows: safeRows,
     showBizName, bizName, bizTagline, bizContact, showPrevBal,
     invoiceLedger: getInvoiceLedger(), creditLedger: getCreditNoteLedger(),
     getDispatchParts, unitLabelOf: (item) => (isValidUnit(rawUnit(item)) ? rawUnit(item) : ''),
     isAging, aging, agingBuckets, salesperson: byName,
     fmtDate: (s) => formatDateDisp(s) || '', today: formatDateDisp(getLocalDateStr()),
-  });
+    };
+};
+
+// The printer job for this document: used by this computer's own helper, and by "Print at shop" from a phone.
+const buildJob = async (cfg) => {
+  const ops = buildThermalDoc(layoutContext());
   if (!ops) return null;
   // The words inside the two picture blocks cannot be read back from the bytes, so the measuring
   // tool (tools/ui-preview/direct-check.mjs) asks for the lines themselves. Unset in the app.
@@ -1008,6 +1017,24 @@ const handleImageShare = async () => {
     }
   };
 
+  const encode = (canvas, type, quality) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('toBlob timeout')), 20000);
+    canvas.toBlob(blob => { clearTimeout(timer); blob ? resolve(blob) : reject(new Error('toBlob null')); }, type, quality);
+  });
+  // Lossless first; fall back to near-lossless JPEG only if the PNG is too big to share.
+  const toBlob = async (canvas) => {
+    const png = await encode(canvas, 'image/png');
+    if (png.size <= 8 * 1024 * 1024) return png;
+    return encode(canvas, 'image/jpeg', 0.97);
+  };
+
+  // The dispatch note's image is drawn in the same boxes as its paper (lib/dispatchLayout.js), not captured
+  // from the locked receipt markup. If it cannot be drawn, the capture below still makes an image.
+  if (isThermal && docType === 'dispatch') {
+    try { await shareBlob(await toBlob(await dispatchImage(layoutContext(), MAX_CANVAS_PX))); return; }
+    catch (e) { console.warn('[image] could not draw the dispatch note, capturing the preview instead', e); }
+  }
+
   // ── html-to-image (SVG foreignObject) — ALL formats ──────────────────────
   // html-to-image must see the element at position:fixed in-viewport;
   // position:left:-9999px causes blank output in SVG foreignObject rendering.
@@ -1024,17 +1051,6 @@ const handleImageShare = async () => {
     }).catch(() => { showToast('Image library failed to load. Check internet connection.', 'error'); });
     if (!window.htmlToImage) return;
   }
-
-  const encode = (canvas, type, quality) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('toBlob timeout')), 20000);
-    canvas.toBlob(blob => { clearTimeout(timer); blob ? resolve(blob) : reject(new Error('toBlob null')); }, type, quality);
-  });
-  // Lossless first; fall back to near-lossless JPEG only if the PNG is too big to share.
-  const toBlob = async (canvas) => {
-    const png = await encode(canvas, 'image/png');
-    if (png.size <= 8 * 1024 * 1024) return png;
-    return encode(canvas, 'image/jpeg', 0.97);
-  };
 
   // Read height from the already-rendered original BEFORE cloning.
   // clone.scrollHeight can be 0 when the clone hasn't finished layout yet.
@@ -1441,10 +1457,12 @@ return (
           </div>
           {docType === 'dispatch' && data.customerDetails && (
             <div style={{ marginTop: '6px', fontSize: sz('8.5px','10px','11px'), color: '#1e3a5f', background: '#dbeafe', padding: '8px 10px', borderRadius: '6px', border: '1px solid #93c5fd', lineHeight: 1.7, display: 'flex', flexDirection: 'column', gap: sz('4px','5px','6px') }}>
-              {(data.customerDetails.contactPerson || data.customerDetails.phone) && (
+              {/* No contact person: the phone alone. Thermal keeps the line it always had, because its markup is locked;
+                  the sharp print and the image, drawn from lib/dispatchLayout.js, never show "N/A". */}
+              {(contactShown || data.customerDetails.phone) && (
                 <div style={{ fontWeight: 700 }}>
-                  {data.customerDetails.contactPerson || 'N/A'}
-                  {data.customerDetails.phone && <span style={{ fontWeight: 400, color: '#1e3a5f' }}> · {data.customerDetails.phone}</span>}
+                  {contactShown}
+                  {data.customerDetails.phone && <span style={{ fontWeight: 400, color: '#1e3a5f' }}>{contactShown ? ' · ' : ''}{data.customerDetails.phone}</span>}
                 </div>
               )}
               {(() => {

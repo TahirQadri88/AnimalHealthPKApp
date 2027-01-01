@@ -57,7 +57,7 @@ const open = async (type, items, helperUp) => {
     localStorage.setItem('kt.thermal.direct', JSON.stringify({ enabled: true, printer: 'BC-85AC', cols: 48 }));
     window.__popups = 0; window.__blocks = [];
     // What the picture blocks say (masthead, balance bar): they reach the printer as dots, not letters.
-    window.__ktDirectLines = (ops) => { window.__blocks = ops.filter(o => o.block).map(o => Object.values(o.block).join(' ')); };
+    window.__ktDirectLines = (ops) => { window.__blocks = ops.filter(o => o.block).map(o => (o.block.note ? JSON.stringify(o.block.note) : Object.values(o.block).join(' '))); };
     window.open = () => { window.__popups++; return { document: { open() {}, write() {}, close() {} }, focus() {}, print() {}, close() {} }; };
   });
   await page.goto(`${BASE}?type=${type}&format=thermal&items=${items}`, { waitUntil: 'networkidle' });
@@ -82,6 +82,13 @@ for (const [type, items] of DOCS) {
     lines.filter(l => l.dots > 576).forEach(l => fail(name, `line wider than the head (${l.dots} dots): "${l.text}"`));
     const missing = [...new Set(screen.match(/\d{1,3}(?:,\d{3})+/g) || [])].filter(f => !text.includes(f));
     if (missing.length) fail(name, `figures on screen but not on paper: ${missing.join('  ')}`);
+    // The dispatch note is drawn: every row on screen must be a drawn row with the same name and quantity.
+    if (type === 'dispatch') {
+      const rows = await page.evaluate(() => [...document.querySelectorAll('#print-document tbody tr')].map(tr => [...tr.cells].map(td => td.innerText.trim())));
+      const drawn = blocks.filter(b => b.startsWith('{')).map(b => JSON.parse(b)).filter(n => n.part === 'item');
+      const lost = rows.filter(([item, qty], i) => !drawn[i] || !item.startsWith(drawn[i].name.replace(' (Bonus)', '')) || parseFloat(qty) !== Number(drawn[i].qty));
+      if (!rows.length || rows.length !== drawn.length || lost.length) fail(name, `rows that differ from the screen (${rows.length} on screen, ${drawn.length} drawn): ${JSON.stringify(lost)}`);
+    }
     const pictures = lines.filter(l => l.text === '[picture]').length;
     console.log(`${name}: ${lines.length} lines, ${pictures} picture rows, ${jobs[0].length} bytes, ${(screen.match(/\d{1,3}(?:,\d{3})+/g) || []).length} figures checked`);
     if (outDir) { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(`${outDir}/${name}.bin`, jobs[0]); fs.writeFileSync(`${outDir}/${name}.txt`, text); }
