@@ -15,7 +15,7 @@ import { encodeReceipt } from '../lib/thermalText';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 import { contactName } from '../lib/dispatchLayout';
-import { dispatchImage } from '../lib/dispatchImage';
+import { docImage, hasDocImage } from '../lib/docImage';
 
 // Format: 'thermal' | 'a5' | 'a4'
 //
@@ -1028,11 +1028,11 @@ const handleImageShare = async () => {
     return encode(canvas, 'image/jpeg', 0.97);
   };
 
-  // The dispatch note's image is drawn in the same boxes as its paper (lib/dispatchLayout.js), not captured
+  // The dispatch note's and invoice's image is drawn in the same boxes as the paper (lib/boxDraw.js), not captured
   // from the locked receipt markup. If it cannot be drawn, the capture below still makes an image.
-  if (isThermal && docType === 'dispatch') {
-    try { await shareBlob(await toBlob(await dispatchImage(layoutContext(), MAX_CANVAS_PX))); return; }
-    catch (e) { console.warn('[image] could not draw the dispatch note, capturing the preview instead', e); }
+  if (isThermal && hasDocImage(docType)) {
+    try { await shareBlob(await toBlob(await docImage(layoutContext(), MAX_CANVAS_PX))); return; }
+    catch (e) { console.warn('[image] could not draw the document, capturing the preview instead', e); }
   }
 
   // ── html-to-image (SVG foreignObject) — ALL formats ──────────────────────

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { contactName, dispatchParts, drawPart, wrapPx, WIDTH } from './dispatchLayout';
+import { contactName, dispatchParts } from './dispatchLayout';
+import { invoiceParts } from './invoiceLayout';
+import { drawPart, wrapPx, WIDTH } from './boxDraw';
 import { splitDispatchLine } from './packaging';
 
 const LONG = 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer';
@@ -18,7 +20,7 @@ const canvas = () => {
   g.measureText = (s) => ({ width: String(s).length * Number(g.font.match(/(\d+)px/)[1]) * 0.6 });
   return { g, drawn };
 };
-const THEME = { sans: 'a', serif: 'b', ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000' };
+const THEME = { sans: 'a', serif: 'b', ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
 
 describe('the dispatch note in boxes', () => {
   it('no "N/A": a missing or meaningless contact leaves the phone alone', () => {
@@ -65,6 +67,28 @@ describe('the dispatch note in boxes', () => {
       if (p.part === 'item') { const q = drawn.find(d => d.text === p.qty); ends.push(Math.round(q.x + q.w)); }
     });
     expect(new Set(ends).size).toBe(1);
+  });
+
+  it('the bill: a credit balance, seven-figure sums and a long name stay in their boxes and columns', () => {
+    const parts = invoiceParts({ docLabel: 'Invoice', fmtDate: (s) => s, showPrevBal: true, salesperson: 'Ghousia Bibi',
+      items: [{ name: LONG, quantity: 1200, price: 24500 }, { name: 'Hepta Sef', quantity: 3, price: 0, originalPrice: 150, isBonus: true }],
+      invoiceLedger: { prevBalance: -30000000, received: 1000000, netBalance: -1599700 },
+      data: { id: 'INV-0001', date: '01-Jan-27', customerName: LONG, salespersonName: 'x', vehicle: 'Rider', deliveryBilled: 400, discount: 100, total: 29400300, notes: LONG } });
+    const ends = { qty: new Set(), rate: new Set(), amount: new Set(), value: new Set() };
+    parts.forEach(p => {
+      const { g, drawn } = canvas(), h = drawPart(g, p, THEME);
+      expect(drawPart(g, p, THEME, false)).toBe(h);
+      const texts = drawn.filter(d => d.text);
+      drawn.forEach(d => { expect(d.x, `${p.part} ${d.text}`).toBeGreaterThanOrEqual(0); expect(d.x + d.w).toBeLessThanOrEqual(WIDTH + 0.01); expect(d.y + d.h).toBeLessThanOrEqual(h + 0.01); });
+      // No two words on one line may touch.
+      texts.forEach((a, i) => texts.slice(i + 1).filter(b => b.y === a.y).forEach(b => expect(Math.max(a.x, b.x), `${a.text} | ${b.text}`).toBeGreaterThan(Math.min(a.x + a.w, b.x + b.w))));
+      Object.keys(ends).filter(k => p[k]).forEach(k => { const d = texts.find(x => x.text === p[k]); ends[k].add(Math.round(d.x + d.w)); });
+    });
+    Object.values(ends).forEach(s => expect(s.size).toBe(1));
+    expect(parts.filter(p => p.part === 'sum').map(p => [p.label, p.value])).toEqual([
+      ['Items Subtotal', 'Rs. 29,400,000'], ['Delivery (Rider)', 'Rs. 400'], ['Discount', '- Rs. 100'], ['Current Bill', 'Rs. 29,400,300'],
+      ['Previous Balance', 'Rs. -30,000,000'], ['Subtotal', 'Rs. -599,700'], ['Payment Received', '- Rs. 1,000,000'], ['Bonus Savings', 'Rs. 450']]);
+    expect(part(parts, 'party').by).toBe('By: Ghousia Bibi');
   });
 
   it('wrapping loses no letters, even in one word wider than the line', () => {

@@ -6,7 +6,7 @@
 // fallback lines instead, so a receipt never fails for want of a picture.
 import { packBits } from './escpos';
 import { qrMatrix, qrCell } from './mapLink';
-import { drawPart } from './dispatchLayout';
+import { drawPart } from './boxDraw';
 import sans500 from '@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2?url';
 import sans700 from '@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2?url';
 import serif700 from '@fontsource/eb-garamond/files/eb-garamond-latin-700-normal.woff2?url';
@@ -174,8 +174,8 @@ const drawQr = (g, b, W, measureOnly) => {
   return side + pad * 2;
 };
 
-// One box of the dispatch note, at one unit per dot. Black on white: no grey can be printed.
-const PAPER = { sans: SANS, serif: SERIF, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000' };
+// One part of a boxed document (dispatch note, invoice), at one unit per dot. Black on white: no grey can be printed.
+const PAPER = { sans: SANS, serif: SERIF, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
 const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, PAPER, !measureOnly);
 
 const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };

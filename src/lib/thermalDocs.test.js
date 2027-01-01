@@ -60,8 +60,7 @@ describe('direct thermal documents', () => {
     expect(at.every(i => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     ['Rs. 34,500', 'Rs. 400', '- Rs. 100', 'Rs. 34,800', 'Rs. 75,250', 'Rs. 110,050', '- Rs. 20,000', 'Rs. 90,050', 'Rs. 4,500'].forEach(f => expect(t).toContain(f));
-    expect(t).toContain('Total SKUs: 3');
-    expect(t).toContain('44 units');
+    expect(t).toMatch(/^3 items\s+44 units$/m);
     expect(t).toMatch(/Hepta Sef 1g Injection\s+30\s+Free\s+-/);
     expect(t).toContain('By: Ghousia');
     // the label from Settings, when PrintView hands one over
@@ -92,12 +91,13 @@ describe('direct thermal documents', () => {
   it('the masthead and the balance are picture blocks with plain lines behind them', () => {
     const ops = doc();
     const blocks = ops.filter(o => o.block);
-    expect(blocks.map(b => b.block.kind)).toEqual(['masthead', 'title', 'name', 'bar']);
-    expect(blocks[1].block.text).toBe('INVOICE');
-    expect(blocks[2].block.text).toBe('Abdul Qadir Shan Cattle');
-    expect(blocks[2].fallback).toEqual([{ text: 'Abdul Qadir Shan Cattle', bold: true }]);
-    expect(blocks[3].block).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
-    blocks.forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
+    const note = (part) => blocks.find(b => b.block.note?.part === part);
+    expect(blocks[0].block.kind).toBe('masthead');
+    expect(note('title').block.note).toMatchObject({ title: 'Invoice', ref: 'INV-8812', date: '03-Nov-26' });
+    expect(note('party').block.note).toMatchObject({ name: 'Abdul Qadir Shan Cattle', by: 'By: Ghousia' });
+    expect(note('party').fallback[0]).toEqual({ text: 'Abdul Qadir Shan Cattle', bold: true });
+    expect(note('due').block.note).toMatchObject({ label: 'NET BALANCE', value: 'Rs. 90,050' });
+    blocks.filter(b => b.block.note?.part !== 'gap').forEach(b => expect(b.fallback.length).toBeGreaterThan(0));
     // drawn when the browser can, plain letters when it cannot
     const drawn = encodeReceipt(ops, { drawBlock: () => ({ bits: new Uint8Array(72 * 8), width: 576, height: 8 }) });
     expect(drawn.join(',')).toContain([0x1d, 0x76, 0x30, 0x00, 72, 0, 8, 0].join(','));

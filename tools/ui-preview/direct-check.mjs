@@ -82,10 +82,10 @@ for (const [type, items] of DOCS) {
     lines.filter(l => l.dots > 576).forEach(l => fail(name, `line wider than the head (${l.dots} dots): "${l.text}"`));
     const missing = [...new Set(screen.match(/\d{1,3}(?:,\d{3})+/g) || [])].filter(f => !text.includes(f));
     if (missing.length) fail(name, `figures on screen but not on paper: ${missing.join('  ')}`);
-    // The dispatch note is drawn: every row on screen must be a drawn row with the same name and quantity.
-    if (type === 'dispatch') {
+    // The dispatch note and invoice are drawn: every row on screen must be a drawn row with the same name and quantity.
+    if (type === 'dispatch' || type === 'invoice') {
       const rows = await page.evaluate(() => [...document.querySelectorAll('#print-document tbody tr')].map(tr => [...tr.cells].map(td => td.innerText.trim())));
-      const drawn = blocks.filter(b => b.startsWith('{')).map(b => JSON.parse(b)).filter(n => n.part === 'item');
+      const drawn = blocks.filter(b => b.startsWith('{')).map(b => JSON.parse(b)).filter(n => n.part === 'item' || n.part === 'billItem');
       const lost = rows.filter(([item, qty], i) => !drawn[i] || !item.startsWith(drawn[i].name.replace(' (Bonus)', '')) || parseFloat(qty) !== Number(drawn[i].qty));
       if (!rows.length || rows.length !== drawn.length || lost.length) fail(name, `rows that differ from the screen (${rows.length} on screen, ${drawn.length} drawn): ${JSON.stringify(lost)}`);
     }
