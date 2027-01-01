@@ -18,7 +18,7 @@ const NAME = [38, 42], ITEM = [26, 32], TEXT = [24, 31], LABEL = [18, 26];   // 
 
 // ── Drawing ───────────────────────────────────────────────────────────────
 
-const font = (g, t, weight, px, serif) => { g.font = `${weight} ${px}px ${serif ? t.serif : t.sans}`; };
+const font = (g, t, weight, px, serif) => { g.font = `${t.heavy ? 700 : weight} ${px}px ${serif ? t.serif : t.sans}`; };
 const track = (g, px) => { try { g.letterSpacing = `${px}px`; } catch { /* older canvas: no tracking */ } };
 // Centres the capitals in the line, so the padding above and below a line is equal to the eye.
 const base = (y, [px, lh]) => Math.round(y + (lh + px * 0.7) / 2);
@@ -80,6 +80,7 @@ const billColumns = (g, t, table) => {
 
 const DRAW = {
   gap: () => GAP,
+  rule: (g, p, t, paint) => { if (paint) { g.fillStyle = t.edge; g.fillRect(0, 0, WIDTH, 2); } return 2; },
 
   title: (g, p, t, paint) => {
     const H = 48;

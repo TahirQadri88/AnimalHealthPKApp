@@ -9,6 +9,8 @@ import { bridgeStatus, bridgePrint, loadDirectSettings, saveDirectSettings } fro
 import { calibrationJob, SAMPLE_RECEIPT, drawReceiptCanvas } from '../../lib/thermalTest';
 import { layoutReceipt, encodeReceipt } from '../../lib/thermalText';
 import { escpos, packBits } from '../../lib/escpos';
+import { fontSampleJob } from '../../lib/fontSamples';
+import { drawBlock, loadBlockFonts } from '../../lib/thermalBlocks';
 
 // A likely receipt printer by name, so the right one is usually chosen already.
 const looksThermal = (name) => /bc[- ]?8|black ?copper|pos|thermal|receipt|80mm|58mm|xp-|tm-t/i.test(name || '');
@@ -45,6 +47,7 @@ export const ThermalDirectCard = ({ showToast = () => {} }) => {
   };
   const printCalibration = () => send('Calibration strip', () => calibrationJob());
   const printLetters = () => send('Sample in printer letters', () => encodeReceipt(layoutReceipt(SAMPLE_RECEIPT, cfg.cols), { leftDots: cfg.leftDots, widthDots: cfg.widthDots }));
+  const printFonts = () => send('Font comparison', async () => { await loadBlockFonts(); return fontSampleJob(drawBlock); });
   const printPicture = () => send('Sample as exact-dot picture', () => {
     const W = cfg.widthDots > 0 ? cfg.widthDots : cfg.cols * 12;
     const canvas = drawReceiptCanvas(SAMPLE_RECEIPT, W);
@@ -101,12 +104,13 @@ export const ThermalDirectCard = ({ showToast = () => {} }) => {
                   </select>
                 </label>
               </div>
-              <div className="grid sm:grid-cols-3 gap-2">
+              <div className="grid sm:grid-cols-2 gap-2">
                 <button type="button" disabled={!!busy} onClick={printCalibration} className={btn}>1. Calibration strip</button>
                 <button type="button" disabled={!!busy} onClick={printLetters} className={btn}>2. Sample: printer letters</button>
                 <button type="button" disabled={!!busy} onClick={printPicture} className={btn}>3. Sample: exact-dot picture</button>
+                <button type="button" data-font-samples="1" disabled={!!busy} onClick={printFonts} className={btn}>4. Font comparison</button>
               </div>
-              <p className="text-xs text-kt-sub">Print all three, then send a clear photo of them. The strip tells the true width of the paper the printer can reach; the two samples show which style is sharper on your printer.</p>
+              <p className="text-xs text-kt-sub">Strip 1 tells the true width the printer can reach; 2 and 3 compare two ways of printing. Number 4 prints one bill table in four kinds of letter: send a clear photo of it with the number you like best.</p>
             </>
           )}
           {status.printers.length > 0 && (

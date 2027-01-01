@@ -357,6 +357,10 @@ draws each part on a canvas on one grid: text starts on L, and the date, QR, pho
 no screen capture and no CDN) both come from it, so they cannot drift. Each part carries plain printer lines as its
 fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as nonsense). The policy's words live in
 `lib/returnPolicy.js`. The estimate, credit note, receipt and ledger are as they were.
+**Which letters the boxes should use is being settled on paper** (`lib/fontSamples.js`, Settings > Sharp thermal
+printing > Font comparison): one table in drawn letters, drawn bold, the printer's normal letter and its small one. Measured
+here: the printer's normal letter (12 dots) is WIDER than DM Sans at 23px (11.3 on average), so it fits less, not more; only the
+small one (9) fits more; its jobs are about a third to a quarter of the bytes. Printer letters get box sides by `at` + `upright`.
 **The map QR has one source, `dispatchMap` (`lib/mapLink.js`)**: the bill's link, a link in its address, then the client's
 link as saved today if the address is unchanged (a bill copies the client when saved, so a link added later was lost and
 the QR silently missing). No usable link: the preview says which field to fill, above the document, never on it.
