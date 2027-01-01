@@ -1,6 +1,8 @@
-// The shared image of a dispatch note: the boxes of lib/dispatchLayout.js in the app's navy and yellow. Drawn
+// The shared image of a thermal dispatch note or invoice: the boxes of lib/boxDraw.js in the app's navy and yellow. Drawn
 // straight onto a canvas, so it is sharp at any size and needs no screen capture. Browser only.
-import { dispatchParts, drawPart, WIDTH } from './dispatchLayout';
+import { drawPart, WIDTH } from './boxDraw';
+import { dispatchParts } from './dispatchLayout';
+import { invoiceParts } from './invoiceLayout';
 import { POLICY } from './returnPolicy';
 import { SANS, SERIF, loadBlockFonts } from './thermalBlocks';
 import { PASTURE } from '../components/printTheme';
@@ -9,13 +11,17 @@ const MARGIN = 24;
 const THEME = {
   sans: SANS, serif: SERIF, ink: '#142339', label: '#55607a', edge: PASTURE.fill, hair: '#cbd2de',
   headFill: PASTURE.fill, headInk: PASTURE.ink, headMuted: PASTURE.inkMuted, totalFill: '#f3f5f9',
+  barFill: PASTURE.fill, barInk: PASTURE.ink,
 };
 
-export const dispatchImage = async (c, maxPixels = 16000000) => {
+const PARTS = { dispatch: dispatchParts, invoice: invoiceParts };
+export const hasDocImage = (docType) => !!PARTS[docType];
+
+export const docImage = async (c, maxPixels = 16000000) => {
   await loadBlockFonts();
   const parts = [
     ...(c.showBizName ? [{ part: 'masthead', name: String(c.bizName).toUpperCase(), tagline: c.bizTagline, contact: c.bizContact }] : []),
-    ...dispatchParts(c), { part: 'gap' },
+    ...PARTS[c.docType](c), { part: 'gap' },
     { part: 'fine', ...POLICY },
     { part: 'foot', text: ['Software generated', c.showBizName && c.bizName, c.today].filter(Boolean).join('  ·  ') },
   ];

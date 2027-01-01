@@ -9,6 +9,7 @@
 // here that the preview computes differently; tools/ui-preview/direct-check.mjs compares the two.
 import { wrap, twoCol, padL, padR } from './thermalText';
 import { dispatchParts } from './dispatchLayout';
+import { invoiceParts } from './invoiceLayout';
 import { POLICY } from './returnPolicy';
 
 export const COLS = 48;
@@ -75,7 +76,6 @@ const meta = (m, c) => {
   const d = c.data;
   m.kv(`No: ${d.id || '-'}`, c.fmtDate(d.date), { bold: true });
   m.name(d.customerName);
-  if (c.docType === 'invoice' && d.salespersonName) m.add(`By: ${c.salesperson || d.salespersonName}`);
 };
 
 const itemTable = (m, c) => {
@@ -100,34 +100,7 @@ const itemTable = (m, c) => {
 
 const finePrint = (m, heading, text) => { m.add(''); m.add(heading, { bold: true }); m.small(text); };
 
-const returnPolicy = (m, c) => {
-  m.add('');
-  m.add(POLICY.title, { bold: true });
-  m.small(POLICY.text);
-  m.small(POLICY.list.slice(0, 4).join('   '));
-  m.small(POLICY.list.slice(4).join('   '));
-  if (c.showBizName) m.small(plain(`${c.bizName}${c.bizTagline ? ` - ${c.bizTagline}` : ''}`));
-};
-
 const notes = (m, c) => { if (c.data?.notes) { m.add(''); m.add('Notes / Remarks', { bold: true }); m.para(c.data.notes); } };
-
-const invoice = (m, c) => {
-  const d = c.data, items = c.items;
-  meta(m, c); itemTable(m, c);
-  if (items.length) m.kv(`Total SKUs: ${items.length}`, `${items.reduce((s, i) => s + (i.quantity || 0), 0)} units`);
-  const { prevBalance, received, netBalance } = c.invoiceLedger;
-  const discount = num(d.discount);
-  const savings = items.reduce((s, i) => s + (i?.isBonus ? num(i?.originalPrice) * num(i?.quantity) : 0), 0);
-  m.kv('Items Subtotal', rs(num(d.total) - num(d.deliveryBilled) + discount));
-  if (num(d.deliveryBilled) > 0) m.kv(`Delivery (${d.vehicle || ''})`, rs(d.deliveryBilled));
-  if (discount > 0) m.kv('Discount', less(discount));
-  m.kv('Current Bill', rs(d.total), { bold: true });
-  if (c.showPrevBal) { m.kv('Previous Balance', rs(prevBalance)); m.kv('Subtotal', rs(prevBalance + num(d.total)), { bold: true }); }
-  if (received > 0) m.kv('Payment Received', less(received));
-  m.bar('NET BALANCE', rs(c.showPrevBal ? netBalance : num(d.total) - received));
-  if (savings > 0) m.kv('Bonus Savings', rs(savings));
-  notes(m, c); returnPolicy(m, c);
-};
 
 const estimate = (m, c) => {
   const d = c.data;
@@ -155,8 +128,8 @@ const creditnote = (m, c) => {
   finePrint(m, 'Credit Note Acknowledgement', "This credit note reduces the customer's outstanding balance by the amount shown above. The returned goods have been accepted subject to inspection and verification.");
 };
 
-// Drawn in boxes (lib/dispatchLayout.js), one picture a part. Each carries the plain lines that print where
-// it cannot be drawn: item, quantity and unit in columns, as the note was before the boxes.
+// The dispatch note and the invoice are drawn in boxes (lib/boxDraw.js), one picture a part. Each part carries
+// the plain lines that print where it cannot be drawn, in columns as before the boxes.
 const NOTE_LINES = {
   title: (m, p) => { m.add('='.repeat(COLS)); m.add(centre(String(p.title).toUpperCase()), { bold: true }); m.add('='.repeat(COLS)); m.kv(`No: ${p.ref || '-'}`, p.date, { bold: true }); },
   // The code to scan has no letters in its place, on purpose: a web address never prints on a document.
@@ -175,9 +148,18 @@ const NOTE_LINES = {
   },
   total: (m, p) => { m.rule(); m.kv(p.left, p.right, { bold: true }); if (p.split) m.add(padL(p.split, COLS), { bold: true }); },
   notes: (m, p) => { m.rule(); m.add('Notes', { bold: true }); p.text.forEach(t => m.para(t)); },
+  party: (m, p) => { m.para(p.name, { bold: true }); if (p.by) m.add(p.by); },
+  billHead: (m) => { m.rule(); m.add(padR('Item', NAME_W) + padL('Qty', QTY_W) + padL('Rate', RATE_W) + padL('Amount', AMT_W), { bold: true }); m.rule(); },
+  billItem: (m, p) => {
+    const name = wrap(p.name, NAME_W);
+    m.segs([{ text: padR(name[0], NAME_W) }, { text: padL(p.qty, QTY_W), bold: true }, { text: padL(p.rate, RATE_W) }, { text: padL(p.amount, AMT_W), bold: true }]);
+    name.slice(1).forEach(l => m.add(l));
+  },
+  sum: (m, p) => m.kv(p.label, p.value, { bold: !!p.bold }),
+  due: (m, p) => m.add(twoCol(` ${p.label}`, `${p.value} `, COLS), { bold: true, h: 2, invert: true }),
 };
-const dispatch = (m, c) => {
-  dispatchParts(c).forEach(note => {
+const boxed = (parts) => (m, c) => {
+  parts(c).forEach(note => {
     const plainLines = maker();
     NOTE_LINES[note.part](plainLines, note);
     m.ops.push({ block: { kind: 'note', note }, fallback: plainLines.ops });
@@ -189,6 +171,8 @@ const dispatch = (m, c) => {
   inset(POLICY.text);
   for (let i = 0; i < POLICY.list.length; i += 2) m.add(`  ${padR(POLICY.list[i], 32)}${POLICY.list[i + 1] || ''}`, { small: true });
 };
+const dispatch = boxed(dispatchParts);
+const invoice = boxed(invoiceParts);
 
 const receipt = (m, c) => {
   const d = c.data, disc = num(d.discount);
@@ -306,6 +290,7 @@ const agingReport = (m, c) => {
   m.bar(`TOTAL OUTSTANDING (${a.customerCount ?? rows.length})`, money(a.grandTotal));
 };
 
+const BOXED = new Set(['dispatch', 'invoice']);
 const BUILDERS = { invoice, estimate, creditnote, dispatch, receipt, ledger };
 
 /** Whether this document has a direct layout. Reports other than Aging are not offered on thermal. */
@@ -323,7 +308,7 @@ export const buildThermalDoc = (c) => {
   const m = maker();
   const ctx = { items: [], rows: [], fmtDate: (s) => String(s || ''), today: '', unitLabelOf: () => '', getDispatchParts: () => ({ qty: 0, uib: 1, boxes: 0, loose: 0, bags: 0 }), invoiceLedger: { prevBalance: 0, received: 0, netBalance: 0 }, creditLedger: { prevBalance: 0, newBalance: 0 }, ...c };
   masthead(m, ctx);
-  if (ctx.docType !== 'dispatch') title(m, ctx);   // the dispatch note's title shares a line with its number and date
+  if (!BOXED.has(ctx.docType)) title(m, ctx);   // a boxed document's title shares a line with its number and date
   (ctx.docType === 'report' ? agingReport : BUILDERS[ctx.docType])(m, ctx);
   footer(m, ctx);
   return m.ops;
