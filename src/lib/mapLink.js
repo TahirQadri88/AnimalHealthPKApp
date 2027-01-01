@@ -15,15 +15,45 @@ const COORDS = [
   /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
 ];
 
+const PLAIN = /^\(?\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*\)?$/;
+// A Google Maps link with words around it ("Dropped pin https://...") or without its https://. Only Google's
+// own map addresses are picked out like this; any other link has to stand alone.
+const GOOGLE = /(?:^|[\s(:"'])((?:https?:\/\/)?(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.)?google\.(?:com?\.)?[a-z]{2,3}\/maps|maps\.google\.(?:com?\.)?[a-z]{2,3}(?=[/?]))\S*)/i;
+
 /** What the code should say for this saved link, or '' when there is nothing worth scanning. */
 export const scanTarget = (link) => {
-  const url = String(link ?? '').trim();
+  let url = String(link ?? '').trim();
+  const at = url.match(PLAIN);
+  if (at) url = `https://maps.google.com/?q=${at[1]},${at[2]}`;
+  else if (!/^https?:\/\/\S+$/i.test(url)) {
+    url = (url.match(GOOGLE)?.[1] || '').replace(/[.,;:)"']+$/, '');
+    if (url && !/^https?:/i.test(url)) url = `https://${url}`;
+  }
   if (!/^https?:\/\/\S+$/i.test(url)) return '';
   for (const re of COORDS) {
     const m = url.match(re);
     if (m && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180) return `https://maps.google.com/?q=${m[1]},${m[2]}`;
   }
   return url.length <= MAX ? url : '';
+};
+
+const LINK = /https?:\/\/\S+/gi;
+const firstLink = (v) => (String(v ?? '').match(LINK) || [])[0];
+const sameText = (v) => String(v ?? '').replace(LINK, '').replace(/[\s,]+/g, ' ').trim().toLowerCase();
+
+/**
+ * The map for a dispatch note: the link saved on the bill, or one pasted into its address. A bill keeps the
+ * customer's details as they were when it was saved, so a link added to the customer later is used too, but
+ * only while the address is still the one on the bill: another address is another place.
+ */
+export const dispatchMap = (data, customers) => {
+  const n = data?.deliveryAddressKey === 'address2' ? 2 : 1, cd = data?.customerDetails || {};
+  const own = scanTarget(cd[`map${n}`]) || scanTarget(firstLink(cd[`address${n}`]));
+  if (own) return own;
+  const now = data?.customerId ? (customers || []).find(x => String(x?.id) === String(data.customerId)) : null;
+  const addr = now && (now[`address${n}`] || (n === 1 ? now.address : ''));
+  if (!now || sameText(addr) !== sameText(cd[`address${n}`])) return '';
+  return scanTarget(now[`map${n}`]) || scanTarget(firstLink(addr));
 };
 
 /** The code as a grid: { size, dark(row, col) }, or null when the text cannot be encoded. */

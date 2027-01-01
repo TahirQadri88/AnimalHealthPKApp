@@ -1,6 +1,6 @@
 // What a dispatch note says, as a list of parts for lib/boxDraw.js to draw: title, deliver, carrier, the
 // table's rows, total, notes. Pure; the paper and the shared image are both drawn from this list.
-import { scanTarget } from './mapLink';
+import { dispatchMap } from './mapLink';
 
 /** A contact worth printing: a blank, a dash or a typed "N/A" tells a rider nothing. */
 export const contactName = (v) => {
@@ -27,7 +27,7 @@ export const dispatchParts = (c) => {
   if (cd.phone) details.push({ text: String(cd.phone), bold: true });
   lines(addr).forEach(text => details.push({ text }));
   // The link is never printed as letters: a code carries it, or nothing does.
-  const scan = scanTarget(second ? cd.map2 : cd.map1) || scanTarget((String(addr || '').match(URL) || [])[0]);
+  const scan = dispatchMap(d, c.customers);
 
   const vehicle = String(d.vehicle || '').trim();
   const rows = [];
