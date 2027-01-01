@@ -349,6 +349,19 @@ screen are unchanged and stay oldest first. The last payment is `lastPaymentFor`
 customer card (receipts and cash at billing). `ReceivablesView` has a "Thermal slip" button that opens it directly.
 The thermal aging markup is not in either thermal lock.
 
+## The dispatch note is drawn in boxes, once, for paper and image (2027-01-01)
+
+`lib/dispatchLayout.js` turns the note into parts (title, deliver, carrier, table rows, total, notes) and draws each on a
+canvas on one grid: text starts on L, and the date, QR, phones and quantities end on R. Paper (`note` blocks in
+`thermalBlocks`, one picture a part, black on white) and the shared **Image** (`lib/dispatchImage.js`, navy and yellow,
+no screen capture and no CDN) both come from it, so they cannot drift. Each part carries plain printer lines as its
+fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as nonsense). The policy's words live in
+`lib/returnPolicy.js`. Only the dispatch note uses this; the invoice and receipt are as they were.
+**"N/A" is never a contact person** (`contactName`): paper, image, A4/A5, caption and WhatsApp text show the phone alone.
+The thermal preview, ordinary browser print, Save / Share file and iPhone PDF still show the old layout and "N/A",
+because that markup is locked. `docs.html?type=dispatch&contact=N/A&courier=1&map=1` renders the variants.
+Never put a real customer's name, phone or address in a test or sample: the repository is not private data's home.
+
 ## Print at shop: a phone prints on the shop's thermal printer
 
 The printer is on the shop PC's USB cable and the helper answers only that PC, so a phone cannot reach it. A thermal

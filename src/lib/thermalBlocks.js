@@ -6,6 +6,7 @@
 // fallback lines instead, so a receipt never fails for want of a picture.
 import { packBits } from './escpos';
 import { qrMatrix, qrCell } from './mapLink';
+import { drawPart } from './dispatchLayout';
 import sans500 from '@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2?url';
 import sans700 from '@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2?url';
 import serif700 from '@fontsource/eb-garamond/files/eb-garamond-latin-700-normal.woff2?url';
@@ -17,8 +18,8 @@ export const HEAD_DOTS = 576;   // the BC-85AC's full head, proven by the calibr
 // They are loaded here under names of their own, straight from the font files, and NOT through the
 // app's stylesheet: a new @font-face there would be copied into every A4/A5 Print window. Arial
 // stands behind each, so a receipt still prints if a file cannot be fetched.
-const SANS = '"KT Thermal Sans", Arial, Helvetica, sans-serif';
-const SERIF = '"KT Thermal Serif", Georgia, "Times New Roman", serif';
+export const SANS = '"KT Thermal Sans", Arial, Helvetica, sans-serif';
+export const SERIF = '"KT Thermal Serif", Georgia, "Times New Roman", serif';
 const FILES = [['KT Thermal Sans', '500', sans500], ['KT Thermal Sans', '700', sans700], ['KT Thermal Serif', '700', serif700]];
 let fontsReady = null;
 /** Fetch the faces once. Resolves true when all are usable; never rejects. Call before drawBlock. */
@@ -173,7 +174,11 @@ const drawQr = (g, b, W, measureOnly) => {
   return side + pad * 2;
 };
 
-const DRAW = { masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };
+// One box of the dispatch note, at one unit per dot. Black on white: no grey can be printed.
+const PAPER = { sans: SANS, serif: SERIF, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000' };
+const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, PAPER, !measureOnly);
+
+const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };
 
 /** @returns {{bits: Uint8Array, width: number, height: number}|null} */
 export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'undefined' ? document : null) => {

@@ -118,11 +118,12 @@ describe('direct thermal documents', () => {
     expect(row('MILK POWDER').slice(0, qtyEnd)).toMatch(/ 12$/);
     expect(t).toMatch(/2 Packs \+ 6 Loose$/m);                    // 30 vials in boxes of 12
     expect(t).toContain('Calf Milk Replacer');                    // the long name still wraps in full
-    expect(t).toMatch(/^Total SKUs: 3\s+44 units total$/m);
-    expect(t).toMatch(/2 Packs\s+12 Bags\s+8 Loose$/m);           // 2 loose bottles + 6 loose vials
-    expect(t).toContain('Rider / Driver');
+    expect(t).toMatch(/^3 items\s+44 units$/m);
+    expect(t).toMatch(/2 Packs\s+\+\s+12 Bags\s+\+\s+8 Loose$/m);           // 2 loose bottles + 6 loose vials
+    expect(t).toMatch(/^Rider$/m);
+    expect(t).toMatch(/^Ali Raza\s+0345-1112222$/m);
     expect(t).toContain('Shop 12, Main Bazaar, Landhi');
-    expect(t).not.toContain('Transport Co');
+    expect(t).not.toContain('Consignment');
     // nothing in the printer's tall letters, and no web address
     expect(ops.filter(o => !o.block && (o.h === 2 || (o.segs || []).some(x => x.h === 2)))).toEqual([]);
     expect(t).not.toMatch(/maps\.|https?:|www\./i);
@@ -148,24 +149,21 @@ describe('direct thermal documents', () => {
   it('dispatch: a saved map link becomes a code to scan, never letters; no link, no code', () => {
     const withMap = (map1) => buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, customerDetails: { address1: 'A-75 Gulistan-e-Jauhar', map1 } } });
     const ops = withMap('https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825&g_st=ipc');
-    const qr = ops.filter(o => o.block?.kind === 'qr');
-    expect(qr).toHaveLength(1);
-    expect(qr[0].block.text).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
-    expect(qr[0].fallback).toEqual([]);
+    const scanOf = (list) => list.find(o => o.block?.note?.part === 'deliver').block.note.scan;
+    expect(scanOf(ops)).toBe('https://maps.google.com/?q=24.9279444,67.1239722');
     expect(text(ops)).not.toMatch(/maps\.|https?:|94284475/i);
-    expect(ops.findIndex(o => o.block?.kind === 'qr')).toBeLessThan(ops.findIndex(o => (o.text || '').startsWith('Method')));
-    ['', undefined, 'Near the big mosque'].forEach(v => expect(withMap(v).some(o => o.block?.kind === 'qr')).toBe(false));
+    ['', undefined, 'Near the big mosque'].forEach(v => expect(scanOf(withMap(v))).toBe(''));
     // the second address carries its own link
     const second = buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, deliveryAddressKey: 'address2', customerDetails: { address1: 'A', map1: 'https://a.test/?q=1.5,2.5', address2: 'B', map2: 'https://b.test/?q=3.5,4.5' } } });
-    expect(second.find(o => o.block?.kind === 'qr').block.text).toBe('https://maps.google.com/?q=3.5,4.5');
+    expect(scanOf(second)).toBe('https://maps.google.com/?q=3.5,4.5');
   });
 
   it('dispatch by courier: the consignment number and who booked it', () => {
     const d = ALL.dispatch();
     const t = text(buildThermalDoc({ ...base, docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, vehicle: 'Daewoo Cargo', transportCompany: 'Daewoo', biltyNumber: 'BL-99812', driverName: 'Ali' } }));
     expect(d.length).toBeGreaterThan(10);
-    expect(t).toMatch(/Consignment No\s+BL-99812/);
-    expect(t).toMatch(/Booked By\s+Ali/);
+    expect(t).toMatch(/Daewoo\s+Consignment BL-99812/);
+    expect(t).toMatch(/Booked by Ali/);
   });
 
   const led = (rows, data = {}) => previewReceipt(buildThermalDoc({ ...base, docType: 'ledger', docLabel: 'Account Statement', rows, data: { customerName: 'A', openingBal: 0, totalDebit: 0, totalCredit: 0, ...data } }));
