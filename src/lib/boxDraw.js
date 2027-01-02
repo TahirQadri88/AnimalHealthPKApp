@@ -85,23 +85,25 @@ const billColumns = (g, t, table) => {
 // figures would squeeze the particulars. Kept per table: it is asked for once a row.
 const COMMON = 'Payment Received', WORDS_MIN = 132, kept = new WeakMap();
 const ledgerColumnsAt = (g, t, table, px) => {
-  const wide = (arr, head, weight) => {
-    font(g, t, 700, LABEL[0]); const h = g.measureText(head).width;
+  const item = [Math.min(px, 19), 25];
+  // `more`: what the bills' own lines put in this column (detailed statement), so a long rate never crosses its line.
+  const wide = (arr, head, weight, more = []) => {
+    font(g, t, BODY, item[0]); const m = Math.max(0, ...more.map(s => g.measureText(s).width));
+    font(g, t, 700, LABEL[0]); const h = Math.max(m, g.measureText(head).width);
     font(g, t, weight, px); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
   };
   const gap = px > 17 ? 7 : 5;
   const date = L + wide(table.dates, 'DATE', BODY) + gap;
-  const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700) - 2 * gap;
+  const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700, table.sums) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700, table.rates) - 2 * gap;
   const room = dr - date - 2 * gap;
-  const item = [Math.min(px, 19), 25], widest = (a = []) => { font(g, t, BODY, item[0]); return Math.ceil(Math.max(0, ...a.map(s => g.measureText(s).width))); };
-  const calcEnd = bal - gap - widest(table.sums) - 14;
   font(g, t, BODY, px);
-  return { item, calcEnd, size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
+  return { item, qtyEnd: dr - gap, size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
 };
 const ledgerColumns = (g, t, table) => {
   const seen = kept.get(table);
   if (seen?.t === t) return seen.k;
   const sizes = [21, 20, 19, 18, 17, 16, 15, 14].map(px => ledgerColumnsAt(g, t, table, px));
+  if (table.sums?.length) sizes.splice(0, 2);              // detailed: the bills' own lines need the width more
   const k = sizes.slice(0, 3).find(x => x.fits) || sizes.find(x => x.room >= WORDS_MIN) || sizes[sizes.length - 1];
   kept.set(table, { t, k });
   return k;
@@ -285,19 +287,20 @@ const DRAW = {
     return H;
   },
 
-  // What a bill was for (the detailed statement): name, quantity x rate, amount. The amounts stop under Cr, clear of
+  // What a bill was for (the detailed statement): name and quantity, the rate under Dr, the amount under Cr, each inside
+  // its own lines however long the figure (the quantity and rate used to be one text, and crossed Dr's line). Clear of
   // the running balance, whose column stays open all the way down: no one can read an item's price as a balance.
   ledgerItem: (g, p, t, paint) => {
-    const k = ledgerColumns(g, t, p.table), size = k.item, end = k.ends[1], top = p.first ? 7 : 2;
+    const k = ledgerColumns(g, t, p.table), size = k.item, top = p.first ? 7 : 2;
     font(g, t, BODY, size[0]);
     // Each name runs up to its own figures, not to the widest in the statement: most then stay on one line.
-    const words = wrapPx(g, p.name, k.calcEnd - (p.calc ? g.measureText(p.calc).width + 10 : 0) - L), H = top + words.length * size[1] + (p.end ? 9 : 2);
+    const words = wrapPx(g, p.name, k.qtyEnd - (p.qty ? g.measureText(p.qty).width + 8 : 0) - L), H = top + words.length * size[1] + (p.end ? 9 : 2);
     if (paint) {
       box(g, t, H, { top: 0 });
-      g.fillStyle = t.hair; g.fillRect(k.lines[3], 0, 1, H); if (p.first) g.fillRect(2, 0, k.lines[3] - 2, 1);
+      g.fillStyle = t.hair; k.lines.slice(1).forEach(x => g.fillRect(x, 0, 1, H)); if (p.first) g.fillRect(2, 0, k.lines[3] - 2, 1);
       font(g, t, BODY, size[0]); words.forEach((s, i) => say(g, s, L, top + i * size[1], size, t.ink));
-      if (p.calc) say(g, p.calc, k.calcEnd, top, size, t.ink, 'right');
-      say(g, p.amount, end, top, size, t.ink, 'right');
+      say(g, p.qty, k.qtyEnd, top, size, t.ink, 'right'); say(g, p.rate, k.ends[0], top, size, t.ink, 'right');
+      say(g, p.amount, k.ends[1], top, size, t.ink, 'right');
     }
     return H;
   },

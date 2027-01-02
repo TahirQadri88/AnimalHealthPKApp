@@ -65,13 +65,13 @@ export const ledgerParts = (c) => {
     const items = r.lineItems || [], delivery = num(r.deliveryBilled);
     const off = num(r.debit) > 0 && items.length ? items.reduce((s, li) => s + num(li.subtotal), delivery) - num(r.debit) : 0;
     return [
-      ...items.map(li => ({ name: String(li.name || '-'), calc: li.isBonus ? String(li.qty || 0) : `${li.qty || 0} × ${fig(li.price)}`, amount: li.isBonus ? 'Free' : fig(li.subtotal) })),
-      ...(delivery > 0 ? [{ name: 'Delivery', calc: '', amount: fig(delivery) }] : []),
-      ...(off >= 1 ? [{ name: 'Discount', calc: '', amount: `- ${fig(off)}` }] : []),
+      ...items.map(li => ({ name: String(li.name || '-'), qty: li.isBonus ? String(li.qty || 0) : `${li.qty || 0} ×`, rate: li.isBonus ? '' : fig(li.price), amount: li.isBonus ? 'Free' : fig(li.subtotal) })),
+      ...(delivery > 0 ? [{ name: 'Delivery', qty: '', rate: '', amount: fig(delivery) }] : []),
+      ...(off >= 1 ? [{ name: 'Discount', qty: '', rate: '', amount: `- ${fig(off)}` }] : []),
     ];
   };
   const inside = rows.map(under);
-  table.calcs = inside.flat().map(u => u.calc); table.sums = inside.flat().map(u => u.amount);
+  table.rates = inside.flat().map(u => u.rate); table.sums = inside.flat().map(u => u.amount);
   return [
     { part: 'title', title: c.docLabel, ref: '', date: '' },
     { part: 'party', label: 'Account holder', name: who(c), by: c.today ? `Printed ${c.today}` : '',

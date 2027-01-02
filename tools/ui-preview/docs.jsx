@@ -28,9 +28,15 @@ const invoices = [
 const payments = [{ id: 'REC-0101', date: '2026-10-28', customerId: CUST_ID, amount: 30000, method: 'Cash' }];
 // ?rows=N adds N more invoices so a ledger runs to several pages
 for (let k = 0; k < Number(q.get('rows') || 0); k++) invoices.push({ id: `INV-9${String(100 + k)}`, date: `2026-10-${String(1 + (k % 27)).padStart(2, '0')}`, customerId: CUST_ID, customerName: 'Abdul Qadir Shan Cattle', status: 'Billed', total: 5000 + k * 137, receivedAmount: 0, items: mkItems(2) });
+// ?big=1: prices in the tens and hundreds of thousands, and a quantity of hundreds.
+if (q.get('big')) {
+  const top = invoices.find(v => v.id === 'INV-8812') || invoices[0];
+  top.items.push({ name: 'Megatox Plus 25 Kg - Yeast Based', price: 13500, quantity: 250 }, { name: 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer', price: 124500, quantity: 12 }, { name: 'Tolomac Plus 500ml Italy', price: 33500.5, quantity: 2 });
+  top.total = top.items.reduce((s, i) => s + i.price * i.quantity, top.deliveryBilled || 0);
+}
 // ?detailed=1: bills that add up, one with a discount, a bonus line and a long name.
 if (q.get('detailed')) {
-  invoices[0].items.push({ name: 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer', price: 24500, quantity: 12 }, { name: 'Hepta Sef 1g Injection', price: 0, quantity: 3, isBonus: true });
+  invoices[0].items.push({ name: 'Megatox Plus 25 Kg - Yeast Based', price: 13500, quantity: 25 }, { name: 'Dalmareline 10ml Fatro Italy', price: 5900, quantity: 1 }, { name: 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer', price: 24500, quantity: 12 }, { name: 'Hepta Sef 1g Injection', price: 0, quantity: 3, isBonus: true });
   invoices.forEach(v => { v.total = v.items.reduce((s, i) => s + i.price * i.quantity, v.deliveryBilled || 0) - (v === invoices[0] ? 190 : 0); });
 }
 const ledger = buildCustomerLedger(CUST_ID, { customers, invoices, payments });

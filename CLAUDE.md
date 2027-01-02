@@ -368,7 +368,8 @@ fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as no
 **The estimate, credit note, receipt and account statement** are `lib/accountLayout.js`, on the same parts (`billRows` is the one items
 table). Only the receivables slip is still printer letters. The statement's columns are measured from its own figures
 (`ledgerColumns`) and step down a size to keep "Payment Received" on one line. The detailed statement gives each bill's
-lines columns of their own (name, qty x rate, amount) ending under Cr, clear of the Balance column, and a worked-out Discount line so they
+lines the table's own columns (name and quantity, rate under Dr, amount under Cr, both columns measured from them too: as one text
+"25 x 9,980" crossed Dr's line), clear of the Balance column, and a worked-out Discount line so they
 add up to the Dr. A drawn row costs about 2.5KB against 50 bytes, and
 a phone's job must fit a 1MB database record, so `encodeDoc` prints the TABLE of a statement over 600KB (about 200 rows) in printer
 letters and keeps the boxes round it. The image is capped at 16,000px tall, so a 400-row statement comes out small: use A4 for those.

@@ -109,7 +109,7 @@ describe('the dispatch note in boxes', () => {
       estimate: [estimateParts({ ...base, docLabel: 'Price Estimate / Quotation', data }), ['Rs. 29,400,000', 'Rs. 29,400,400']],
       credit: [creditParts({ ...base, docLabel: 'Sales Return / Credit Note', data }), ['- Rs. 29,400,000', 'Rs. 30,000,000', 'Rs. 600,000', 'Ref Invoice: INV-1']],
       receipt: [receiptParts({ ...base, docLabel: 'Payment Receipt', data }), ['Rs. 1,234,567', '- Rs. 1,234,817', 'Rs. 1,000,000', '- Rs. 250']],
-      ledger: [led(47000), ['47,000', '-47,000', '294,000', '12 × 24,500', 'Free', 'Period: a - b']],
+      ledger: [led(47000), ['47,000', '-47,000', '294,000', '12 ×', '24,500', 'Free', 'Period: a - b']],
       ledgerHuge: [led(123456789), ['123,456,789', '-123,456,789']],
       ledgerEmpty: [ledgerParts({ ...base, docLabel: 'Account Statement', rows: [], data: { customerName: 'A', dateRange: { start: 'a', end: 'b' } } }), ['No transactions in this period']],
     };
@@ -130,11 +130,24 @@ describe('the dispatch note in boxes', () => {
   it('the detailed statement: a bill\'s lines add up to its Dr, the discount said where there was one', () => {
     const items = [{ name: 'A', qty: 2, price: 500, subtotal: 1000 }, { name: 'B', qty: 1, isBonus: true, subtotal: 0 }];
     const lines = (row, mode = 'detailed') => ledgerParts({ docLabel: 'Account Statement', fmtDate: (s) => s, rows: [{ date: '01-Jan-27', desc: 'x', balance: 0, lineItems: items, ...row }], data: { customerName: 'A', dateRange: {}, ledgerMode: mode } })
-      .filter(p => p.part === 'ledgerItem').map(p => [p.name, p.calc, p.amount]);
+      .filter(p => p.part === 'ledgerItem').map(p => [p.name, `${p.qty} ${p.rate}`.trim(), p.amount]);
     expect(lines({ debit: 1300, deliveryBilled: 400 })).toEqual([['A', '2 × 500', '1,000'], ['B', '1', 'Free'], ['Delivery', '', '400'], ['Discount', '', '- 100']]);
     expect(lines({ debit: 1400, deliveryBilled: 400 }).map(l => l[0])).toEqual(['A', 'B', 'Delivery']);
     expect(lines({ credit: 900 }).map(l => l[0])).toEqual(['A', 'B']);        // a return: no discount is claimed
     expect(lines({ debit: 1300 }, 'simple')).toEqual([]);
+  });
+
+  it('the detailed statement: no figure crosses a column line, however long the prices', () => {
+    [[25, 9980], [250, 13500], [12, 1245000], [1, 5]].forEach(([qty, price]) => {
+      const sum = qty * price;   // and no receipt at all, so Cr has nothing of its own to make it wide
+      const parts = ledgerParts({ docLabel: 'Account Statement', fmtDate: (s) => s, rows: [{ date: '01-Jan-27', desc: 'Sales Invoice', debit: sum, balance: sum, lineItems: [{ name: LONG, qty, price, subtotal: sum }] }], data: { customerName: 'A', dateRange: {}, ledgerMode: 'detailed' } });
+      ['ledgerRow', 'ledgerItem'].forEach(name => {
+        const { g, drawn } = canvas(); drawPart(g, part(parts, name), THEME);
+        const lines = drawn.filter(d => !d.text && d.w === 1).map(d => d.x), texts = drawn.filter(d => d.text);
+        expect(lines.length).toBe(name === 'ledgerRow' ? 4 : 3);
+        texts.forEach(d => lines.forEach(x => expect(d.x < x && d.x + d.w > x, `${name} ${d.text} crosses ${x}`).toBe(false)));
+      });
+    });
   });
 
   it('wrapping loses no letters, even in one word wider than the line', () => {

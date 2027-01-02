@@ -106,7 +106,7 @@ const NOTE_LINES = {
   },
   // A long name wraps; the quantity, rate and amount are never the part that is cut.
   ledgerItem: (m, p) => {
-    const right = `${p.calc.replace('×', 'x')}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
+    const right = `${`${p.qty} ${p.rate}`.trim().replace('×', 'x')}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
     m.add(twoCol(`  ${left[0]}`, right, SMALL_COLS), { small: true });
     left.slice(1).forEach(l => m.add(`  ${l}`, { small: true }));
   },
