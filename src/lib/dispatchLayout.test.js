@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { contactName, dispatchParts } from './dispatchLayout';
 import { invoiceParts } from './invoiceLayout';
+import { estimateParts, creditParts, receiptParts, ledgerParts } from './accountLayout';
 import { drawPart, wrapPx, WIDTH } from './boxDraw';
 import { splitDispatchLine } from './packaging';
 
@@ -89,6 +90,41 @@ describe('the dispatch note in boxes', () => {
       ['Items Subtotal', 'Rs. 29,400,000'], ['Delivery (Rider)', 'Rs. 400'], ['Discount', '- Rs. 100'], ['Current Bill', 'Rs. 29,400,300'],
       ['Previous Balance', 'Rs. -30,000,000'], ['Subtotal', 'Rs. -599,700'], ['Payment Received', '- Rs. 1,000,000'], ['Bonus Savings', 'Rs. 450']]);
     expect(part(parts, 'party').by).toBe('By: Ghousia Bibi');
+  });
+
+  it('all bags: the count is said once, as bags; mixed stock still says both', () => {
+    const total = (items) => part(make({}, { items }), 'total');
+    expect(total([{ name: 'Megatox 25 Kg', quantity: 3, unit: 'Bag' }])).toMatchObject({ left: '1 item', right: '3 Bags', split: '' });
+    expect(total([{ name: 'Megatox 25 Kg', quantity: 1, unit: 'Bag' }])).toMatchObject({ right: '1 Bag', split: '' });
+    const mixed = total([{ name: 'Megatox 25 Kg', quantity: 3, unit: 'Bag' }, { name: 'Vial', quantity: 2, unit: 'Vial' }]);
+    expect(mixed.right).toBe('5 units'); expect(mixed.split).toMatch(/3 Bags/);
+  });
+
+  it('the estimate, credit note, receipt and statement: nothing leaves its box, nothing touches, every figure is there', () => {
+    const base = { fmtDate: (s) => s, today: '02-Jan-27', items: [{ name: LONG, quantity: 1200, price: 24500 }, { name: 'Hepta Sef', quantity: 3, price: 0, isBonus: true }], creditLedger: { prevBalance: 30000000, newBalance: 600000 } };
+    const data = { id: 'CN-0042-LONG', date: '01-Jan-27', customerName: LONG, notes: LONG, deliveryBilled: 400, originalInvoiceId: 'INV-1', reason: LONG, receivedAmount: 1234567, discount: 250, totalCredit: 1234817, prevBalance: 2234817, newBalance: 1000000, note: LONG };
+    const rows = (n) => [{ date: '28-Dec-26', desc: 'Sales Invoice', ref: 'INV-1', debit: n, credit: n, balance: -n, deliveryBilled: 400, lineItems: [{ name: LONG, qty: 12, price: 24500, subtotal: 294000 }, { name: 'X', qty: 1, isBonus: true }] }, { date: '03-Jan-27', desc: 'W'.repeat(40), debit: 5, balance: 1 }];
+    const led = (n, over = {}) => ledgerParts({ ...base, docLabel: 'Account Statement', rows: rows(n), data: { customerName: LONG, phone: '0300', dateRange: { start: 'a', end: 'b' }, openingBal: n, totalDebit: n, totalCredit: n, ledgerMode: 'detailed', ...over } });
+    const docs = {
+      estimate: [estimateParts({ ...base, docLabel: 'Price Estimate / Quotation', data }), ['Rs. 29,400,000', 'Rs. 29,400,400']],
+      credit: [creditParts({ ...base, docLabel: 'Sales Return / Credit Note', data }), ['- Rs. 29,400,000', 'Rs. 30,000,000', 'Rs. 600,000', 'Ref Invoice: INV-1']],
+      receipt: [receiptParts({ ...base, docLabel: 'Payment Receipt', data }), ['Rs. 1,234,567', '- Rs. 1,234,817', 'Rs. 1,000,000', '- Rs. 250']],
+      ledger: [led(47000), ['47,000', '-47,000', 'Rs.294,000', 'FREE', 'Period: a - b']],
+      ledgerHuge: [led(123456789), ['123,456,789', '-123,456,789']],
+      ledgerEmpty: [ledgerParts({ ...base, docLabel: 'Account Statement', rows: [], data: { customerName: 'A', dateRange: { start: 'a', end: 'b' } } }), ['No transactions in this period']],
+    };
+    Object.entries(docs).forEach(([name, [parts, want]]) => {
+      const said = [];
+      parts.forEach(p => {
+        const { g, drawn } = canvas(), h = drawPart(g, p, THEME), at = `${name} ${p.part}`;
+        expect(drawPart(g, p, THEME, false), at).toBe(h);
+        const texts = drawn.filter(d => d.text); said.push(...texts.map(d => d.text));
+        drawn.forEach(d => { expect(d.x, `${at} ${d.text}`).toBeGreaterThanOrEqual(0); expect(d.x + d.w, `${at} ${d.text}`).toBeLessThanOrEqual(WIDTH + 0.01); expect(d.y + d.h, at).toBeLessThanOrEqual(h + 0.01); });
+        texts.forEach((a, i) => texts.slice(i + 1).filter(b => b.y === a.y).forEach(b => expect(Math.max(a.x, b.x), `${at}: ${a.text} | ${b.text}`).toBeGreaterThan(Math.min(a.x + a.w, b.x + b.w))));
+      });
+      want.forEach(w => expect(said, `${name} ${w}`).toContain(w));
+      expect(JSON.stringify(parts), name).not.toMatch(/undefined|NaN/);
+    });
   });
 
   it('wrapping loses no letters, even in one word wider than the line', () => {

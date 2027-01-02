@@ -42,7 +42,9 @@ export const dispatchParts = (c) => {
     units += num(it.quantity); packs += p.boxes; bags += p.bags; loose += p.loose;
     return { name: `${it?.name || '-'}${it?.isBonus ? ' (Bonus)' : ''}`, qty: String(p.qty), unit: String(c.unitLabelOf(it) || ''), pack: packText(p) };
   });
-  const split = packs > 0 || bags > 0
+  // When every unit is a bag, "3 units" and "3 Bags" are one fact: say it once, as bags.
+  const allBags = bags > 0 && bags === units && !packs && !loose;
+  const split = !allBags && (packs > 0 || bags > 0)
     ? [packs > 0 && count(packs, 'Pack', 'Packs'), bags > 0 && count(bags, 'Bag', 'Bags'), loose > 0 && `${loose} Loose`].filter(Boolean).join('  +  ') : '';
   const table = { qtys: list.map(i => i.qty), units: list.map(i => i.unit).filter(Boolean) };
 
@@ -53,7 +55,7 @@ export const dispatchParts = (c) => {
     { part: 'gap' },
     { part: 'head', table },
     ...(list.length ? list.map(i => ({ part: 'item', table, ...i })) : [{ part: 'item', table, name: 'No items', qty: '', unit: '', pack: '' }]),
-    { part: 'total', left: count(list.length, 'item', 'items'), right: count(units, 'unit', 'units'), split },
+    { part: 'total', left: count(list.length, 'item', 'items'), right: allBags ? count(bags, 'Bag', 'Bags') : count(units, 'unit', 'units'), split },
   ];
   const note = lines(d.notes);
   if (note.length) parts.push({ part: 'gap' }, { part: 'notes', text: note });

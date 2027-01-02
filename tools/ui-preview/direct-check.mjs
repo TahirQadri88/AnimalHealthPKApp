@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 const { chromium } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
 
 const outDir = process.argv[2] || '';
-const DOCS = [['invoice', 4], ['invoice', 10], ['invoice', 30], ['estimate', 4], ['creditnote', 3], ['dispatch', 6], ['receipt', 0], ['ledger', 0], ['aging', 0]];
+const DOCS = [['invoice', 4], ['invoice', 10], ['invoice', 30], ['estimate', 4], ['creditnote', 3], ['dispatch', 6], ['receipt', 0], ['ledger', 0], ['ledger&detailed=1', 0], ['aging', 0]];
 const BASE = 'http://localhost:5174/tools/ui-preview/docs.html';
 
 // Bytes to the text lines the printer would print (pictures and commands dropped), with each line's width in dots.
@@ -67,7 +67,7 @@ const open = async (type, items, helperUp) => {
 const pressPrint = async (page) => { await page.locator('button:has-text("Print") >> visible=true').first().click(); await page.waitForTimeout(900); };
 
 for (const [type, items] of DOCS) {
-  const name = `${type}${items ? `-${items}` : ''}`;
+  const name = `${type.replace(/\W+/g, '-')}${items ? `-${items}` : ''}`;
   const { page, jobs } = await open(type, items, true);
   const screen = await page.evaluate(() => document.getElementById('print-document')?.innerText || '');
   await pressPrint(page);
@@ -82,8 +82,8 @@ for (const [type, items] of DOCS) {
     lines.filter(l => l.dots > 576).forEach(l => fail(name, `line wider than the head (${l.dots} dots): "${l.text}"`));
     const missing = [...new Set(screen.match(/\d{1,3}(?:,\d{3})+/g) || [])].filter(f => !text.includes(f));
     if (missing.length) fail(name, `figures on screen but not on paper: ${missing.join('  ')}`);
-    // The dispatch note and invoice are drawn: every row on screen must be a drawn row with the same name and quantity.
-    if (type === 'dispatch' || type === 'invoice') {
+    // The dispatch note, invoice and estimate are drawn: every row on screen must be a drawn row with the same name and quantity.
+    if (type === 'dispatch' || type === 'invoice' || type === 'estimate') {
       const rows = await page.evaluate(() => [...document.querySelectorAll('#print-document tbody tr')].map(tr => [...tr.cells].map(td => td.innerText.trim())));
       const drawn = blocks.filter(b => b.startsWith('{')).map(b => JSON.parse(b)).filter(n => n.part === 'item' || n.part === 'billItem');
       const lost = rows.filter(([item, qty], i) => !drawn[i] || !item.startsWith(drawn[i].name.replace(' (Bonus)', '')) || parseFloat(qty) !== Number(drawn[i].qty));

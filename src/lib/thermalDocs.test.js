@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildThermalDoc, hasThermalDoc, COLS, SMALL_COLS } from './thermalDocs';
+import { buildThermalDoc, hasThermalDoc, encodeDoc, COLS, SMALL_COLS } from './thermalDocs';
 import { previewReceipt, encodeReceipt } from './thermalText';
 import { splitDispatchLine } from './packaging';
 
@@ -231,7 +231,7 @@ describe('direct thermal documents', () => {
 
   it('receipt and aging carry their figures', () => {
     const r = text(ALL.receipt());
-    expect(ALL.receipt().find(o => o.block?.kind === 'amount').block).toEqual({ kind: 'amount', label: 'AMOUNT RECEIVED', value: 'Rs. 30,000' });
+    expect(ALL.receipt().find(o => o.block?.note?.part === 'amount').block.note).toMatchObject({ value: 'Rs. 30,000', text: ['+ Round-off Discount: Rs. 250', 'Cash'] });
     // no line is printed white on black any more: on paper the printer's reversed letters were cramped and streaky
     Object.values(ALL).forEach(make => expect(flat(make()).filter(o => o.invert || (o.segs || []).some(x => x.invert)).every(o => o.h === 2)).toBe(true));
     ['Rs. 30,000', 'Rs. 105,500', '- Rs. 250', '- Rs. 30,250', 'Rs. 75,250'].forEach(f => expect(r).toContain(f));
@@ -246,6 +246,19 @@ describe('direct thermal documents', () => {
     expect(hasThermalDoc('report', false)).toBe(false);
     expect(buildThermalDoc({ ...base, docType: 'report', isAging: false, data: {} })).toBe(null);
     expect(buildThermalDoc({ ...base, docType: 'invoice', data: null })).toBe(null);
+  });
+});
+
+describe('a statement too long to draw', () => {
+  it('prints its table in the printer\'s letters and keeps the boxes round it; a short one is all drawn', () => {
+    const asked = [], drawBlock = (b) => { asked.push(b.note?.part || b.kind); return { bits: new Uint8Array(72 * 8), width: 576, height: 8 }; };
+    const ops = ALL.ledger(), all = encodeDoc(ops, { drawBlock });
+    expect(asked).toContain('ledgerRow');
+    const light = encodeDoc(ops, { drawBlock }, all.length - 1);
+    const said = String.fromCharCode(...light);
+    expect(said).toMatch(/20-Oct Sales Invoice/);
+    expect(said).not.toContain('CLOSING BALANCE');                 // still a picture
+    expect(String.fromCharCode(...all)).not.toContain('Sales Invoice');
   });
 });
 

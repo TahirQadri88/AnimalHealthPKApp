@@ -1,11 +1,11 @@
 // The designed blocks of a direct thermal receipt, drawn at exactly one pixel per printer dot
-// and sent as a picture: the masthead, the customer's name, and the black bar that carries the figure that matters.
+// and sent as a picture: the masthead, the
+// boxed documents part by part (lib/boxDraw.js), and the receivables slip's title and black bar.
 // Everything else on the receipt is the printer's own letters (lib/thermalDocs.js).
 //
 // Browser only (it needs a canvas). Where it cannot draw, encodeReceipt prints the block's plain
 // fallback lines instead, so a receipt never fails for want of a picture.
 import { packBits } from './escpos';
-import { qrMatrix, qrCell } from './mapLink';
 import { drawPart } from './boxDraw';
 import sans500 from '@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2?url';
 import sans700 from '@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2?url';
@@ -101,31 +101,6 @@ const drawBar = (g, b, W, measureOnly) => {
   return H + 4;
 };
 
-// The customer's name, in the same face as the shop's: the two names on a receipt are the serif, every
-// label and figure is the sans. A little larger than a sans would need, because Garamond's thin strokes
-// are the first thing a one-bit head loses.
-const drawName = (g, b, W, measureOnly) => {
-  const PX = 40, LINE = 44;
-  g.font = `700 ${PX}px ${SERIF}`;
-  const words = String(b.text || '').trim().split(/\s+/).filter(Boolean);
-  const lines = []; let cur = '';
-  words.forEach(w => {
-    const next = cur ? `${cur} ${w}` : w;
-    if (cur && g.measureText(next).width > W - 4) { lines.push(cur); cur = w; } else cur = next;
-  });
-  if (cur) lines.push(cur);
-  const shown = lines.slice(0, 3);
-  if (!measureOnly) {
-    g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'top';
-    shown.forEach((line, i) => {
-      // One word wider than the paper is shrunk to fit, never cut.
-      fit(g, line, '700', W - 4, PX, 16, SERIF);
-      g.fillText(line, 0, 2 + i * LINE);
-    });
-  }
-  return 4 + shown.length * LINE + 2;
-};
-
 // The document's title: spaced capitals between two rules, in the masthead's face.
 const drawTitle = (g, b, W, measureOnly) => {
   const H = 48;
@@ -140,46 +115,12 @@ const drawTitle = (g, b, W, measureOnly) => {
   return H;
 };
 
-// One large figure under a small label, centred (the amount on a payment receipt).
-const drawAmount = (g, b, W, measureOnly) => {
-  const H = 96;
-  if (measureOnly) return H;
-  g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'top';
-  g.font = `700 22px ${SANS}`; g.fillText(String(b.label || ''), W / 2, 6);
-  fit(g, String(b.value || ''), '700', W - 24, 56, 28);
-  g.fillText(String(b.value || ''), W / 2, 34);
-  return H;
-};
-
-// A code to scan (the customer's map location on a dispatch note), with what it is for beside it.
-// Whole dots only: each square is `cell` printer dots, so every edge lands on a dot.
-const drawQr = (g, b, W, measureOnly) => {
-  const m = qrMatrix(b.text);
-  if (!m) return 0;
-  const cell = qrCell(m.size), side = m.size * cell, pad = 2 * cell, x0 = 4 * cell;
-  if (!measureOnly) {
-    g.fillStyle = '#000';
-    for (let r = 0; r < m.size; r++) for (let c = 0; c < m.size; c++) if (m.dark(r, c)) g.fillRect(x0 + c * cell, pad + r * cell, cell, cell);
-    const left = x0 + side + 4 * cell + 8, room = W - left - 8;
-    if (room >= 140) {
-      const words = String(b.caption || '').toUpperCase().split(/\s+/).filter(Boolean);
-      g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 26px ${SANS}`;
-      const lines = []; let cur = '';
-      words.forEach(w => { const next = cur ? `${cur} ${w}` : w; if (cur && g.measureText(next).width > room) { lines.push(cur); cur = w; } else cur = next; });
-      if (cur) lines.push(cur);
-      const top = pad + side / 2 - (lines.length - 1) * 16;
-      lines.forEach((line, i) => g.fillText(line, left, top + i * 32));
-    }
-  }
-  return side + pad * 2;
-};
-
-// One part of a boxed document (dispatch note, invoice), at one unit per dot. Black on white: no grey can be printed.
+// One part of a boxed document (everything but the receivables slip), at one unit per dot. Black on white: no grey can be printed.
 // body 700: chosen on real paper (2027-01-02); the medium weight came out light beside it.
 const PAPER = { sans: SANS, serif: SERIF, body: 700, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
 const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, PAPER, !measureOnly);
 
-const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };
+const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, title: drawTitle };
 
 /** @returns {{bits: Uint8Array, width: number, height: number}|null} */
 export const drawBlock = (block, width = HEAD_DOTS, doc = typeof document !== 'undefined' ? document : null) => {
