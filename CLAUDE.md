@@ -175,7 +175,7 @@ its own language (ESC/POS), so the printer drew every letter with its built-in 1
   (spaced capitals between two rules) and the receipt's amount an `amount` block, both in the masthead's face. Column
   headings are plain bold between rules. If GitHub's deploy step fails with "No artifacts named github-pages" and a
   re-run then finds two, delete that run's artifacts and re-run it.
-- The on-screen thermal preview is still the old layout (it is locked). The paper is the new one. A new thermal
+- The on-screen thermal preview is the same drawing as the paper (see "drawn in boxes"). A new thermal
   document type needs a builder in `thermalDocs.js`, or it prints the old way (`hasThermalDoc`).
 - The helper answers only the live site, so this route cannot be tried on paper from a trial branch: ship behind the
   switch, then print.
