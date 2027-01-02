@@ -45,6 +45,20 @@ export const receiptParts = (c) => {
   ];
 };
 
+export const closeLabel = (r) => (r.isCreditNote ? 'Return Total' : 'Bill Total');
+
+// What a bill on the detailed statement was for, every size. A bill's discount is not on the ledger entry, but it is what
+// is left between the items and the amount charged; without it the lines do not add up to the Dr beside them.
+export const billLines = (r) => {
+  const items = r.lineItems || [], delivery = num(r.deliveryBilled);
+  const off = num(r.debit) > 0 && items.length ? items.reduce((s, li) => s + num(li.subtotal), delivery) - num(r.debit) : 0;
+  return [
+    ...items.map(li => ({ name: String(li.name || '-'), qty: String(li.qty || 0), rate: li.isBonus ? '' : fig(li.price), amount: li.isBonus ? 'Free' : fig(li.subtotal) })),
+    ...(delivery > 0 ? [{ name: 'Delivery', qty: '', rate: '', amount: fig(delivery) }] : []),
+    ...(off >= 1 ? [{ name: 'Discount', qty: '', rate: '', amount: `- ${fig(off)}` }] : []),
+  ];
+};
+
 // Five columns, as on the A4 statement: Date, Particulars, Dr, Cr, Balance. The year is left off the dates when
 // every entry falls in one year (the period above carries it), which lets "Payment Received" stay on one line.
 export const ledgerParts = (c) => {
@@ -58,20 +72,8 @@ export const ledgerParts = (c) => {
   }));
   const total = { dr: fig(d.totalDebit), cr: fig(d.totalCredit), bal: fig(closing) };
   const table = { dates: list.map(r => r.date), drs: [...list.map(r => r.dr), total.dr], crs: [...list.map(r => r.cr), total.cr], bals: [...list.map(r => r.bal), total.bal] };
-  // Detailed: what each bill was for, in columns of its own. A bill's discount is not on the ledger entry, but it is
-  // what is left between the items and the amount charged; without it the lines do not add up to the Dr beside them.
-  const under = (r) => {
-    if (simple) return [];
-    const items = r.lineItems || [], delivery = num(r.deliveryBilled);
-    const off = num(r.debit) > 0 && items.length ? items.reduce((s, li) => s + num(li.subtotal), delivery) - num(r.debit) : 0;
-    return [
-      ...items.map(li => ({ name: String(li.name || '-'), qty: li.isBonus ? String(li.qty || 0) : `${li.qty || 0} ×`, rate: li.isBonus ? '' : fig(li.price), amount: li.isBonus ? 'Free' : fig(li.subtotal) })),
-      ...(delivery > 0 ? [{ name: 'Delivery', qty: '', rate: '', amount: fig(delivery) }] : []),
-      ...(off >= 1 ? [{ name: 'Discount', qty: '', rate: '', amount: `- ${fig(off)}` }] : []),
-    ];
-  };
-  const inside = rows.map(under);
-  table.rates = inside.flat().map(u => u.rate); table.sums = inside.flat().map(u => u.amount);
+  const inside = rows.map(r => (simple ? [] : billLines(r)));
+  table.qtys = inside.flat().map(u => u.qty); table.rates = inside.flat().map(u => u.rate); table.sums = inside.flat().map(u => u.amount);
   return [
     { part: 'title', title: c.docLabel, ref: '', date: '' },
     { part: 'party', label: 'Account holder', name: who(c), by: c.today ? `Printed ${c.today}` : '',
@@ -80,7 +82,12 @@ export const ledgerParts = (c) => {
     ...sums([{ label: 'Opening', value: rs(d.openingBal) }, { label: 'Debit (Dr)', value: rs(d.totalDebit) }, { label: 'Credit (Cr)', value: rs(d.totalCredit) }, { label: 'Balance', value: rs(closing), bold: true, rule: true, last: true }]),
     { part: 'gap' },
     { part: 'ledgerHead', table },
-    ...list.flatMap((r, i) => [{ part: 'ledgerRow', table, ...r, apart: !simple }, ...inside[i].map((u, k, a) => ({ part: 'ledgerItem', table, ...u, first: k === 0, end: k === a.length - 1 }))]),
+    // A bill reads as a sum: what it is, its lines, and only then its total, under Dr with the balance it leaves.
+    ...list.flatMap((r, i) => (inside[i].length ? [
+      { part: 'ledgerOpen', date: r.date, desc: r.desc }, { part: 'ledgerItemHead', table },
+      ...inside[i].map((u, k, a) => ({ part: 'ledgerItem', table, ...u, end: k === a.length - 1 })),
+      { part: 'ledgerClose', table, label: closeLabel(rows[i]), dr: r.dr, cr: r.cr, bal: r.bal },
+    ] : [{ part: 'ledgerRow', table, ...r, apart: !simple }])),
     ...(list.length ? [] : [{ part: 'ledgerNone', text: 'No transactions in this period' }]),
     { part: 'ledgerTotal', table, ...total },
     { part: 'due', label: 'CLOSING BALANCE', value: rs(closing) },

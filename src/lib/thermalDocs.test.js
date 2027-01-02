@@ -174,9 +174,11 @@ describe('direct thermal documents', () => {
     const lines = previewReceipt(ALL.ledger());
     const [dr, cr, bal] = ends(lines);
     expect(bal).toBe(48);
-    const inv = lines.find(l => l.startsWith('20-Oct'));
+    const inv = lines.find(l => l.startsWith('Bill Total'));       // the bill's own line names it; its figures come after its items
+    expect(lines.find(l => l.startsWith('20-Oct')).trim()).toBe('20-Oct Sales Invoice INV-8801');
+    expect(lines.indexOf(inv)).toBeGreaterThan(lines.findIndex(l => l.includes('12 x 2,400')));
     const pay = lines.find(l => l.startsWith('28-Oct'));
-    expect(inv.slice(0, dr)).toMatch(/Sales Invoice\s+47,000$/);
+    expect(inv.slice(0, dr)).toMatch(/^Bill Total\s+47,000$/);
     expect(inv.slice(dr, cr).trim()).toBe('');                    // nothing in Cr for a debit
     expect(inv.slice(cr)).toMatch(/^\s+105,250$/);
     expect(pay).toMatch(/^28-Oct Payment Received\s+30,000\s+75,250$/);

@@ -85,30 +85,42 @@ const billColumns = (g, t, table) => {
 // figures would squeeze the particulars. Kept per table: it is asked for once a row.
 const COMMON = 'Payment Received', WORDS_MIN = 132, kept = new WeakMap();
 const ledgerColumnsAt = (g, t, table, px) => {
-  const item = [Math.min(px, 19), 25];
-  // `more`: what the bills' own lines put in this column (detailed statement), so a long rate never crosses its line.
-  const wide = (arr, head, weight, more = []) => {
-    font(g, t, BODY, item[0]); const m = Math.max(0, ...more.map(s => g.measureText(s).width));
-    font(g, t, 700, LABEL[0]); const h = Math.max(m, g.measureText(head).width);
+  const wide = (arr, head, weight) => {
+    font(g, t, 700, LABEL[0]); const h = g.measureText(head).width;
     font(g, t, weight, px); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
   };
   const gap = px > 17 ? 7 : 5;
   const date = L + wide(table.dates, 'DATE', BODY) + gap;
-  const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700, table.sums) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700, table.rates) - 2 * gap;
+  const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700) - 2 * gap;
   const room = dr - date - 2 * gap;
   font(g, t, BODY, px);
-  return { item, qtyEnd: dr - gap, size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
+  return { size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
 };
 const ledgerColumns = (g, t, table) => {
   const seen = kept.get(table);
   if (seen?.t === t) return seen.k;
   const sizes = [21, 20, 19, 18, 17, 16, 15, 14].map(px => ledgerColumnsAt(g, t, table, px));
-  if (table.sums?.length) sizes.splice(0, 2);              // detailed: the bills' own lines need the width more
   const k = sizes.slice(0, 3).find(x => x.fits) || sizes.find(x => x.room >= WORDS_MIN) || sizes[sizes.length - 1];
   kept.set(table, { t, k });
   return k;
 };
 const uprights = (g, t, k, h) => { g.fillStyle = t.hair; k.lines.forEach(x => g.fillRect(x, 0, 1, h)); };
+
+// The table inside a detailed statement's bill, measured from every line of every bill so they all agree.
+const IN = 12, INNER = [19, 25], SMALL = [16, 22], keptInner = new WeakMap();
+const innerColumns = (g, t, table) => {
+  const seen = keptInner.get(table);
+  if (seen?.t === t) return seen.k;
+  const wide = (arr, head) => {
+    font(g, t, 700, SMALL[0]); const h = g.measureText(head).width;
+    font(g, t, BODY, INNER[0]); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
+  };
+  const end = WIDTH - IN, amt = end - wide(table.sums, 'Amount') - 16, rate = amt - wide(table.rates, 'Rate') - 16, qty = rate - wide(table.qtys, 'Qty') - 16;
+  const k = { lines: [qty, rate, amt], ends: [rate - 8, amt - 8, end - 8] };
+  keptInner.set(table, { t, k });
+  return k;
+};
+const innerSides = (g, k, y, to) => [IN, ...k.lines, WIDTH - IN - 1].forEach(x => g.fillRect(x, y, 1, to - y));
 
 const DRAW = {
   gap: () => GAP,
@@ -287,20 +299,49 @@ const DRAW = {
     return H;
   },
 
-  // What a bill was for (the detailed statement): name and quantity, the rate under Dr, the amount under Cr, each inside
-  // its own lines however long the figure (the quantity and rate used to be one text, and crossed Dr's line). Clear of
-  // the running balance, whose column stays open all the way down: no one can read an item's price as a balance.
-  ledgerItem: (g, p, t, paint) => {
-    const k = ledgerColumns(g, t, p.table), size = k.item, top = p.first ? 7 : 2;
-    font(g, t, BODY, size[0]);
-    // Each name runs up to its own figures, not to the widest in the statement: most then stay on one line.
-    const words = wrapPx(g, p.name, k.qtyEnd - (p.qty ? g.measureText(p.qty).width + 8 : 0) - L), H = top + words.length * size[1] + (p.end ? 9 : 2);
+  // The detailed statement's bill: a line saying what it is, what it was for, then its total in the statement's columns.
+  ledgerOpen: (g, p, t, paint) => {
+    font(g, t, 700, ITEM[0] - 5);
+    const size = [ITEM[0] - 5, 27], x = L + Math.ceil(g.measureText(p.date).width) + 14, words = wrapPx(g, p.desc, R - x), H = 12 + words.length * size[1];
+    if (paint) {
+      if (t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H);
+      font(g, t, 700, size[0]); say(g, p.date, L, 6, size, t.ink); words.forEach((s, i) => say(g, s, x, 6 + i * size[1], size, t.ink));
+    }
+    return H;
+  },
+  ledgerClose: (g, p, t, paint) => {
+    const k = ledgerColumns(g, t, p.table), H = 12 + k.size[1];
+    if (paint) {
+      box(g, t, H, { top: 1 }); g.fillStyle = t.hair; k.lines.slice(1).forEach(x => g.fillRect(x, 0, 1, H));
+      font(g, t, 700, k.size[0]); say(g, p.label, k.lines[1] - 10, 6, k.size, t.ink, 'right');
+      [p.dr, p.cr, p.bal].forEach((s, i) => say(g, s, k.ends[i], 6, k.size, t.ink, 'right'));
+    }
+    return H;
+  },
+
+  // What a bill was for: a small table of its own, set in from both sides, with its own
+  // headings. The statement's columns stop above it. Lined up with them, a rate read as a debit and an amount as a credit.
+  ledgerItemHead: (g, p, t, paint) => {
+    const k = innerColumns(g, t, p.table), H = 36, top = 8;
     if (paint) {
       box(g, t, H, { top: 0 });
-      g.fillStyle = t.hair; k.lines.slice(1).forEach(x => g.fillRect(x, 0, 1, H)); if (p.first) g.fillRect(2, 0, k.lines[3] - 2, 1);
-      font(g, t, BODY, size[0]); words.forEach((s, i) => say(g, s, L, top + i * size[1], size, t.ink));
-      say(g, p.qty, k.qtyEnd, top, size, t.ink, 'right'); say(g, p.rate, k.ends[0], top, size, t.ink, 'right');
-      say(g, p.amount, k.ends[1], top, size, t.ink, 'right');
+      if (t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(IN, top, WIDTH - 2 * IN, H - top); }
+      g.fillStyle = t.hair; g.fillRect(IN, top, WIDTH - 2 * IN, 1); g.fillRect(IN, H - 1, WIDTH - 2 * IN, 1); innerSides(g, k, top, H);
+      font(g, t, 700, SMALL[0]); say(g, 'Item', IN + 8, top + 2, SMALL, t.label);
+      ['Qty', 'Rate', 'Amount'].forEach((s, i) => say(g, s, k.ends[i], top + 2, SMALL, t.label, 'right'));
+    }
+    return H;
+  },
+  ledgerItem: (g, p, t, paint) => {
+    const k = innerColumns(g, t, p.table);
+    font(g, t, BODY, INNER[0]);
+    const words = wrapPx(g, p.name, k.lines[0] - IN - 16), h = 4 + words.length * INNER[1] + (p.end ? 4 : 0), H = h + (p.end ? 10 : 0);
+    if (paint) {
+      box(g, t, H, { top: 0 });
+      g.fillStyle = t.hair; innerSides(g, k, 0, h); if (p.end) g.fillRect(IN, h - 1, WIDTH - 2 * IN, 1);
+      font(g, t, BODY, INNER[0]); words.forEach((s, i) => say(g, s, IN + 8, 3 + i * INNER[1], INNER, t.ink));
+      [p.qty, p.rate, p.amount].forEach((s, i) => say(g, s, k.ends[i], 3, INNER, t.ink, 'right'));
     }
     return H;
   },
