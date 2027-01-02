@@ -226,21 +226,40 @@ await section('cash sale', async () => {
   const moneyIn = (label) => `label:text-is("${label}") + input`;
   const pickCash = async () => { await page.keyboard.type('cash sale'); await page.keyboard.press('Enter'); await page.waitForTimeout(250); };
   const read = async () => [await page.inputValue(method), Number(await page.inputValue(moneyIn('Delivery (+)'))), Number(await page.inputValue(moneyIn('Driver expense (−)')))].join(' | ');
-  await openForm(page);
-  const blank = await read();
-  await pickCash();
-  await page.keyboard.type('a'); await page.waitForTimeout(200); await page.keyboard.press('Enter');
-  const other = await page.$eval(method, el => [...el.options].map(o => o.value).find(v => v && v !== el.value));
-  await page.selectOption(method, other);
+  const saveAndNew = async () => {
+    await page.keyboard.press('Control+Enter'); await page.waitForTimeout(1500);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    check(await page.$('[data-billing-form]') === null, 'carry-over: the bill was saved');
+    await page.click('button:has-text("New invoice") >> visible=true'); await page.waitForSelector('[data-billing-form]'); await page.waitForTimeout(300);
+  };
+  const addOne = async () => { await page.keyboard.type('a'); await page.waitForTimeout(200); await page.keyboard.press('Enter'); await page.waitForTimeout(150); };
+  const CLEAN = 'Self-Pickup | 0 | 0';
+  await openForm(page); await pickCash();
+  check(await read() === CLEAN, `cash sale: starts at ${await read()}`);
+  await addOne(); await page.selectOption(method, 'Rider');
   await page.fill(moneyIn('Delivery (+)'), '450'); await page.fill(moneyIn('Driver expense (−)'), '300');
   const before = await read();
-  await page.keyboard.press('Control+Enter'); await page.waitForTimeout(1500);
+  await saveAndNew(); await pickCash();
+  check(before === 'Rider | 450 | 300' && await read() === CLEAN, `cash sale: the next one starts clean (${await read()}; the one before: ${before})`);
+
+  // A regular customer keeps the courier, never the old consignment number.
+  const bilty = 'label:has-text("Consignment No.") + input', regular = 'zam zam';
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  check(await page.$('[data-billing-form]') === null, 'cash sale: the bill with delivery was saved');
-  await page.click('button:has-text("New invoice") >> visible=true'); await page.waitForSelector('[data-billing-form]'); await page.waitForTimeout(300);
-  await pickCash();
-  const now = await read();
-  check(before !== blank && now === blank, `cash sale: the next one starts clean (${now}; the one before: ${before})`);
+  const ask = page.locator('button:text-is("Discard"), button:text-is("Confirm"), button:text-is("Yes")'); if (await ask.count()) await ask.first().click();
+  await page.waitForTimeout(300);
+  if (await page.$('[data-billing-form]') === null) { await page.click('button:has-text("New invoice") >> visible=true'); await page.waitForSelector('[data-billing-form]'); await page.waitForTimeout(300); }
+  const pickRegular = async () => { await page.keyboard.type(regular); await page.keyboard.press('Enter'); await page.waitForTimeout(250); };
+  await pickRegular(); await addOne();
+  await page.selectOption(method, 'Intercity Transport'); await page.fill(bilty, 'TEST-77');
+  await saveAndNew(); await pickRegular();
+  const again = [await page.inputValue(method), await page.inputValue(bilty).catch(() => 'no field')];
+  check(again[0] === 'Intercity Transport' && again[1] === '', `regular customer: method kept, consignment number empty (${again.join(' | ')})`);
+
+  // The same from the client's card.
+  await page.goto(URL, { waitUntil: 'networkidle' }); await page.click('[data-sidenav="customers"] >> visible=true'); await page.waitForTimeout(300);
+  await page.fill('input[placeholder="Search clients"]', 'cash sale'); await page.waitForTimeout(300);
+  await page.click('button:has-text("New Invoice") >> visible=true'); await page.waitForSelector('[data-billing-form]'); await page.waitForTimeout(300);
+  check(await read() === CLEAN, `cash sale from the client's card: starts at ${await read()}`);
   await page.close();
 });
 

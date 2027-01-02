@@ -106,10 +106,13 @@ const NOTE_LINES = {
   },
   // A long name wraps; the quantity, rate and amount are never the part that is cut.
   ledgerItem: (m, p) => {
-    const right = `${p.calc.replace('×', 'x')}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
+    const right = `${p.rate ? `${p.qty} x ${p.rate}` : p.qty}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
     m.add(twoCol(`  ${left[0]}`, right, SMALL_COLS), { small: true });
     left.slice(1).forEach(l => m.add(`  ${l}`, { small: true }));
   },
+  ledgerOpen: (m, p) => m.para(`${p.date}  ${p.desc}`, { bold: true }),
+  ledgerClose: (m, p) => { const k = grid(p.table); m.add(padR(p.label, k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
+  ledgerItemHead: () => {},
   ledgerNone: (m, p) => m.add(p.text),
   ledgerTotal: (m, p) => { const k = grid(p.table); m.rule(); m.add(padR('Totals', k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
 };
@@ -198,7 +201,7 @@ export const buildThermalDoc = (c) => {
 };
 
 // The statement's table as plain lines costs a few dozen bytes a row, drawn a few thousand.
-const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerItem', 'ledgerTotal']);
+const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerOpen', 'ledgerClose', 'ledgerItemHead', 'ledgerItem', 'ledgerTotal']);
 export const MAX_JOB = 600000;       // a phone's job travels inside a 1 MB database record (lib/printQueue.js)
 /** Encode with every box drawn; a statement too long for that keeps its boxes but prints its table in the printer's letters. */
 export const encodeDoc = (ops, { drawBlock, ...opts }, max = MAX_JOB) => {

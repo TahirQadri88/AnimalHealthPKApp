@@ -331,6 +331,8 @@ whose only child is an icon (Tailwind's `svg {display: block}` leaves it at the 
 Picking a customer fills the bill with their last bill's method, rider, courier and charges (`lib/carryOver.js`). The walk-in
 account is shared, so that put the previous buyer's delivery charge on the next one. `carryOver` returns empty values for a cash
 customer, every field named, so switching from a regular customer clears too. `billing-flow.mjs` bills two in a row.
+A cash sale starts at Self-Pickup (if the shop still has that method), also from the client's card. Nobody's old consignment number
+is ever carried: a regular customer keeps the courier company only, and a number typed on the bill survives picking the customer.
 
 ## Sign-in says what it is doing (2026-12-20)
 
@@ -366,10 +368,15 @@ fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as no
 **The estimate, credit note, receipt and account statement** are `lib/accountLayout.js`, on the same parts (`billRows` is the one items
 table). Only the receivables slip is still printer letters. The statement's columns are measured from its own figures
 (`ledgerColumns`) and step down a size to keep "Payment Received" on one line. The detailed statement gives each bill's
-lines columns of their own (name, qty x rate, amount) ending under Cr, clear of the Balance column, and a worked-out Discount line so they
+lines a small table of their own, set in, with its own headings (Item, Qty, Rate, Amount), then "Bill Total" with the Dr and balance under the lines
+it adds up (the owner asked for that order; the amount used to come first), never in the statement's columns: there a rate
+read as a debit and an amount as a credit, and a worked-out Discount line so they
 add up to the Dr. A drawn row costs about 2.5KB against 50 bytes, and
 a phone's job must fit a 1MB database record, so `encodeDoc` prints the TABLE of a statement over 600KB (about 200 rows) in printer
 letters and keeps the boxes round it. The image is capped at 16,000px tall, so a 400-row statement comes out small: use A4 for those.
+**The A4/A5 statement has the same boxes** (its own branch in `PrintView`, `!isThermal`; the thermal markup beside it is locked): ruled columns, ink
+only, each bill's `billLines` in a table of their own. Totals sit in the body, not a `tfoot`, which Print repeats under every page.
+`data-with-next` marks a row no page may end on (Image and iPhone PDF cuts).
 When every unit on a dispatch note is a bag, the total says "3 Bags" once, not "3 units" over "3 Bags".
 **The boxes' letters were settled on paper (2027-01-02): drawn DM Sans, bold** (`body: 700` in `PAPER`, `BODY` in `boxDraw`; the
 image keeps 500, and plain sum lines stay medium so Current Bill stands out). The same table was printed four ways on the BC-85AC.

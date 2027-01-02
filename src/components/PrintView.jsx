@@ -14,6 +14,7 @@ import { buildThermalDoc, hasThermalDoc, encodeDoc } from '../lib/thermalDocs';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 import { contactName } from '../lib/dispatchLayout';
+import { billLines, closeLabel } from '../lib/accountLayout';
 import { docImage, docStrips, docImageKey, hasDocImage } from '../lib/docImage';
 
 // Format: 'thermal' | 'a5' | 'a4'
@@ -676,7 +677,7 @@ const handleIosPdf = async (mono) => {
     const top = clone.getBoundingClientRect().top;
     const at = (e) => e.getBoundingClientRect();
     // Cuts may fall after a body row, a footer row or a whole block, never after the header row itself.
-    marks = [...clone.querySelectorAll('tbody tr, tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
+    marks = [...clone.querySelectorAll('tbody tr:not([data-with-next]), tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
     const thead = clone.querySelector('thead');
     const tbl = thead && thead.closest('table');
     headerTop = thead ? Math.round(at(thead).top - top) : 0;
@@ -1120,7 +1121,7 @@ const handleImageShare = async () => {
     // used to be sliced every 297/210 x its width, straight through a product row.
     const top = clone.getBoundingClientRect().top;
     const at = (e) => e.getBoundingClientRect();
-    const marks = [...clone.querySelectorAll('tbody tr, tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
+    const marks = [...clone.querySelectorAll('tbody tr:not([data-with-next]), tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
     const thead = clone.querySelector('thead');
     const tbl = thead && thead.closest('table');
     const headerTop = thead ? Math.round(at(thead).top - top) : 0;
@@ -2270,6 +2271,86 @@ return (
     {docType === 'ledger' && data && (() => {
       const isSimple = (data.ledgerMode || 'simple') === 'simple';
       const closingBal = (data.openingBal || 0) + (data.totalDebit || 0) - (data.totalCredit || 0);
+      if (!isThermal) {
+        // A4/A5 in the boxes of the drawn documents (lib/boxDraw.js): ruled columns, ink only. A bill reads as a
+        // sum: its items in a small table of their own, then its total under Dr, so no rate ever stands in Dr or Cr. The thermal markup below is locked.
+        const INK = '#142339', HAIR = '#cbd2de', TINT = '#f3f5f9', edge = sz('', '12px', '14px'), fs = sz('', '10px', '11px'), small = sz('', '9px', '10px');
+        const n = (v) => (v || 0).toLocaleString('en-US');
+        const cell = (i, over) => ({ padding: `${sz('', '5px', '6px')} ${i === 4 ? edge : '8px'} ${sz('', '5px', '6px')} ${i === 0 ? edge : '8px'}`, textAlign: i > 1 ? 'right' : 'left', verticalAlign: 'top', borderLeft: i ? `1px solid ${HAIR}` : 'none', fontVariantNumeric: 'tabular-nums', ...(i === 1 ? { overflowWrap: 'anywhere' } : { whiteSpace: 'nowrap' }), ...over });
+        const inner = (i, last, over) => ({ padding: `${sz('', '2px', '2.5px')} 8px ${last ? '5px' : sz('', '2px', '2.5px')}`, textAlign: i ? 'right' : 'left', verticalAlign: 'top', borderLeft: i ? `1px solid ${HAIR}` : 'none', fontVariantNumeric: 'tabular-nums', ...(i ? { whiteSpace: 'nowrap' } : { overflowWrap: 'anywhere' }), ...over });
+        const innerW = sz('', [undefined, '13%', '20%', '23%'], [undefined, '10%', '17%', '19%']);
+        const figures = (row, over) => [(row.debit || 0) > 0 ? n(row.debit) : '', (row.credit || 0) > 0 ? n(row.credit) : '', n(row.balance)].map((v, i) => <td key={i} style={cell(i + 2, { fontWeight: i === 2 ? 800 : 700, ...over })}>{v}</td>);
+        return (
+        <div style={{ color: INK, fontSize: fs, padding: '0 2px' }}>
+          <div className="keep-together" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', border: `1.5px solid ${INK}`, marginBottom: sz('', '12px', '14px') }}>
+            {[['Opening', data.openingBal], ['Debit (Dr)', data.totalDebit], ['Credit (Cr)', data.totalCredit], ['Balance', closingBal]].map(([label, val], i) => (
+              <div key={label} style={{ padding: `${sz('', '6px', '8px')} ${edge}`, borderLeft: i ? `1px solid ${HAIR}` : 'none', background: i === 3 ? TINT : '#fff' }}>
+                <div style={{ fontSize: small, fontWeight: 500 }}>{label}</div>
+                <div style={{ fontSize: sz('', '12px', '14px'), fontWeight: i === 3 ? 800 : 600, fontVariantNumeric: 'tabular-nums' }}>Rs. {n(val)}</div>
+              </div>
+            ))}
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', border: `1.5px solid ${INK}` }}>
+            <thead>
+              <tr data-dk="1" style={{ background: BLK.fill, color: BLK.ink }}>
+                {['Date', 'Particulars', 'Dr', 'Cr', 'Balance'].map((h, i) => (
+                  <th key={h} style={{ ...cell(i, { borderLeft: 'none' }), fontSize: small, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', width: sz('', ['15%', undefined, '15%', '15%', '18%'][i], ['13%', undefined, '14%', '14%', '16%'][i]) }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {safeRows.map((row, r) => {
+                const lines = isSimple ? [] : billLines(row), top = { borderTop: `1.5px solid ${INK}` }, more = lines.length > 0;
+                return (
+                  <React.Fragment key={row.id || r}>
+                    <tr data-with-next={more ? '1' : undefined} style={{ ...(isSimple ? { borderTop: `1px solid ${HAIR}` } : top), background: isSimple ? '#fff' : TINT, breakInside: 'avoid', pageBreakInside: 'avoid', ...(more ? { breakAfter: 'avoid', pageBreakAfter: 'avoid' } : {}) }}>
+                      <td style={cell(0)}>{formatDateDisp(row.date)}</td>
+                      <td style={cell(1, { fontWeight: 600 })}>{row.desc || '-'}{!isSimple && row.ref ? <span style={{ fontWeight: 500 }}>{' '}{row.ref}</span> : null}</td>
+                      {more ? [2, 3, 4].map(i => <td key={i} style={cell(i)} />) : figures(row)}
+                    </tr>
+                    {more && (
+                      <tr data-with-next="1" style={{ breakInside: 'auto', pageBreakInside: 'auto' }}>
+                        <td colSpan={2} style={{ padding: `6px 8px 6px ${edge}` }}>
+                          <table data-bill-items="1" style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', border: `1px solid ${HAIR}`, fontSize: small }}>
+                            <tbody>
+                              <tr data-with-next="1" style={{ background: TINT, borderBottom: `1px solid ${HAIR}` }}>
+                                {['Item', 'Qty', 'Rate', 'Amount'].map((h, i) => <td key={h} style={{ ...inner(i, false, { fontWeight: 600 }), color: '#55607a', width: innerW[i] }}>{h}</td>)}
+                              </tr>
+                              {lines.map((li, k) => (
+                                <tr key={k} data-with-next={k === lines.length - 1 ? '1' : undefined} style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                                  {[li.name, li.qty, li.rate, li.amount].map((v, i) => <td key={i} style={inner(i, k === lines.length - 1)}>{v}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                        {[2, 3, 4].map(i => <td key={i} style={cell(i)} />)}
+                      </tr>
+                    )}
+                    {more && (
+                      <tr style={{ breakInside: 'avoid', pageBreakInside: 'avoid', breakBefore: 'avoid', pageBreakBefore: 'avoid' }}>
+                        <td colSpan={2} style={cell(0, { textAlign: 'right', fontWeight: 700, paddingTop: 0, paddingRight: '16px' })}>{closeLabel(row)}</td>
+                        {figures(row, { paddingTop: 0 })}
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+              {safeRows.length === 0 && <tr><td colSpan={5} style={{ padding: '12px', textAlign: 'center' }}>No transactions in this period</td></tr>}
+              {/* In the body, not a tfoot: Print repeats a tfoot under every page, and the grand total belongs at the end only. */}
+              <tr style={{ breakInside: 'avoid', pageBreakInside: 'avoid', background: TINT, borderTop: `1.5px solid ${INK}` }}>
+                <td colSpan={2} style={cell(0, { fontWeight: 800 })}>Totals</td>
+                {[data.totalDebit, data.totalCredit, closingBal].map((v, i) => <td key={i} style={cell(i + 2, { fontWeight: 800 })}>{n(v)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+          <div data-dk="1" className="keep-together" style={{ background: BLK.fill, color: BLK.ink, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', padding: `${sz('', '8px', '10px')} ${edge}` }}>
+            <span style={{ fontWeight: 700, fontSize: sz('', '12px', '14px') }}>CLOSING BALANCE</span>
+            <span style={{ fontWeight: 800, fontSize: sz('', '18px', '22px'), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>Rs. {n(closingBal)}</span>
+          </div>
+        </div>
+        );
+      }
       return (
       <>
         {/* Compact summary bar — 4 figures inline, smaller for thermal */}
