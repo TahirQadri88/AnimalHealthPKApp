@@ -104,12 +104,13 @@ const NOTE_LINES = {
     m.segs([{ text: padR(p.date, k.date) + padR(words[0], k.words) + padL(p.dr, k.dr) + padL(p.cr, k.cr) }, { text: padL(p.bal, k.bal), bold: true }]);
     words.slice(1).forEach(l => m.add(' '.repeat(k.date) + l));
   },
-  // A long name wraps; the quantity, rate and subtotal are never the part that is cut.
-  ledgerLine: (m, p) => {
-    const left = wrap(p.left, SMALL_COLS - p.right.length - 4);
-    left.slice(0, -1).forEach(l => m.add(`  ${l}`, { small: true }));
-    m.add(twoCol(`  ${left[left.length - 1]}`, p.right, SMALL_COLS), { small: true });
+  // A long name wraps; the quantity, rate and amount are never the part that is cut.
+  ledgerItem: (m, p) => {
+    const right = `${p.calc.replace('×', 'x')}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
+    m.add(twoCol(`  ${left[0]}`, right, SMALL_COLS), { small: true });
+    left.slice(1).forEach(l => m.add(`  ${l}`, { small: true }));
   },
+  ledgerNone: (m, p) => m.add(p.text),
   ledgerTotal: (m, p) => { const k = grid(p.table); m.rule(); m.add(padR('Totals', k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
 };
 // The statement's columns in the printer's letters: each figure column one letter wider than its longest figure, so a
@@ -197,7 +198,7 @@ export const buildThermalDoc = (c) => {
 };
 
 // The statement's table as plain lines costs a few dozen bytes a row, drawn a few thousand.
-const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerLine', 'ledgerTotal']);
+const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerItem', 'ledgerTotal']);
 export const MAX_JOB = 600000;       // a phone's job travels inside a 1 MB database record (lib/printQueue.js)
 /** Encode with every box drawn; a statement too long for that keeps its boxes but prints its table in the printer's letters. */
 export const encodeDoc = (ops, { drawBlock, ...opts }, max = MAX_JOB) => {

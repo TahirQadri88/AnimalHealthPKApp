@@ -93,8 +93,10 @@ const ledgerColumnsAt = (g, t, table, px) => {
   const date = L + wide(table.dates, 'DATE', BODY) + gap;
   const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700) - 2 * gap;
   const room = dr - date - 2 * gap;
+  const item = [Math.min(px, 19), 25], widest = (a = []) => { font(g, t, BODY, item[0]); return Math.ceil(Math.max(0, ...a.map(s => g.measureText(s).width))); };
+  const calcEnd = bal - gap - widest(table.sums) - 14;
   font(g, t, BODY, px);
-  return { size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
+  return { item, calcEnd, size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
 };
 const ledgerColumns = (g, t, table) => {
   const seen = kept.get(table);
@@ -105,7 +107,6 @@ const ledgerColumns = (g, t, table) => {
   return k;
 };
 const uprights = (g, t, k, h) => { g.fillStyle = t.hair; k.lines.forEach(x => g.fillRect(x, 0, 1, h)); };
-const SMALL = [18, 24];
 
 const DRAW = {
   gap: () => GAP,
@@ -274,7 +275,8 @@ const DRAW = {
     font(g, t, BODY, k.size[0]);
     const words = wrapPx(g, p.desc, k.room), H = top * 2 + words.length * lh;
     if (paint) {
-      box(g, t, H, { top: 1 }); uprights(g, t, k, H);
+      if (p.apart && t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H, { top: p.apart ? 2 : 1 }); uprights(g, t, k, H);
       font(g, t, BODY, k.size[0]);
       say(g, p.date, L, top, k.size, t.ink); words.forEach((s, i) => say(g, s, k.words, top + i * lh, k.size, t.ink));
       [p.dr, p.cr].forEach((s, i) => say(g, s, k.ends[i], top, k.size, t.ink, 'right'));
@@ -283,16 +285,26 @@ const DRAW = {
     return H;
   },
 
-  ledgerLine: (g, p, t, paint) => {
-    const x = L + PAD;
-    font(g, t, 500, SMALL[0]);
-    const rw = p.right ? g.measureText(p.right).width + PAD : 0, words = wrapPx(g, p.left, R - x - rw), top = p.first ? 8 : 0;
-    const H = top + words.length * SMALL[1] + (p.end ? 8 : 0);
+  // What a bill was for (the detailed statement): name, quantity x rate, amount. The amounts stop under Cr, clear of
+  // the running balance, whose column stays open all the way down: no one can read an item's price as a balance.
+  ledgerItem: (g, p, t, paint) => {
+    const k = ledgerColumns(g, t, p.table), size = k.item, end = k.ends[1], top = p.first ? 7 : 2;
+    font(g, t, BODY, size[0]);
+    // Each name runs up to its own figures, not to the widest in the statement: most then stay on one line.
+    const words = wrapPx(g, p.name, k.calcEnd - (p.calc ? g.measureText(p.calc).width + 10 : 0) - L), H = top + words.length * size[1] + (p.end ? 9 : 2);
     if (paint) {
-      box(g, t, H, { top: p.first ? 1 : 0 });
-      font(g, t, 500, SMALL[0]); words.forEach((s, i) => say(g, s, x, top + i * SMALL[1], SMALL, t.ink));
-      if (p.right) say(g, p.right, R, top + (words.length - 1) * SMALL[1], SMALL, t.ink, 'right');
+      box(g, t, H, { top: 0 });
+      g.fillStyle = t.hair; g.fillRect(k.lines[3], 0, 1, H); if (p.first) g.fillRect(2, 0, k.lines[3] - 2, 1);
+      font(g, t, BODY, size[0]); words.forEach((s, i) => say(g, s, L, top + i * size[1], size, t.ink));
+      if (p.calc) say(g, p.calc, k.calcEnd, top, size, t.ink, 'right');
+      say(g, p.amount, end, top, size, t.ink, 'right');
     }
+    return H;
+  },
+
+  ledgerNone: (g, p, t, paint) => {
+    const H = 44;
+    if (paint) { box(g, t, H, { top: 1 }); font(g, t, 500, 21); say(g, p.text, L, 8, [21, 27], t.ink); }
     return H;
   },
 

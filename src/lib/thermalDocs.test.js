@@ -188,8 +188,8 @@ describe('direct thermal documents', () => {
     expect(totals).toMatch(/75,250$/);
     const t = lines.join('\n');
     expect(t).toContain('Rs. 75,250');
-    expect(t).toContain('x12 @ Rs.2,400');
-    expect(t).toContain('FREE');
+    expect(t).toMatch(/12 x 2,400\s+28,800/);
+    expect(t).toMatch(/Hepta Sef\s+3\s+Free/);
     expect(t).not.toMatch(/\d (Dr|Cr)\b/);                       // no amount carries a Dr / Cr mark: the column says it
   });
 
@@ -198,7 +198,7 @@ describe('direct thermal documents', () => {
       { date: '01-Nov-26', desc: 'Adjustment', debit: 1200, credit: 300, balance: 900, lineItems: [{ name: 'X', qty: 1, price: 5, subtotal: 5 }] },
       { date: '02-Nov-26', desc: 'Opening note', balance: 900 },
     ], { totalDebit: 1200, totalCredit: 300 });
-    expect(lines.join('\n')).not.toContain('@ Rs.');
+    expect(lines.join('\n')).not.toMatch(/1 x 5/);
     expect(lines.find(l => l.startsWith('01-Nov'))).toMatch(/^01-Nov Adjustment\s+1,200\s+300\s+900$/);
     expect(lines.find(l => l.startsWith('02-Nov'))).toMatch(/^02-Nov Opening note\s+900$/);
   });

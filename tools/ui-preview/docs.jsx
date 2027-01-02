@@ -28,6 +28,11 @@ const invoices = [
 const payments = [{ id: 'REC-0101', date: '2026-10-28', customerId: CUST_ID, amount: 30000, method: 'Cash' }];
 // ?rows=N adds N more invoices so a ledger runs to several pages
 for (let k = 0; k < Number(q.get('rows') || 0); k++) invoices.push({ id: `INV-9${String(100 + k)}`, date: `2026-10-${String(1 + (k % 27)).padStart(2, '0')}`, customerId: CUST_ID, customerName: 'Abdul Qadir Shan Cattle', status: 'Billed', total: 5000 + k * 137, receivedAmount: 0, items: mkItems(2) });
+// ?detailed=1: bills that add up, one with a discount, a bonus line and a long name.
+if (q.get('detailed')) {
+  invoices[0].items.push({ name: 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer', price: 24500, quantity: 12 }, { name: 'Hepta Sef 1g Injection', price: 0, quantity: 3, isBonus: true });
+  invoices.forEach(v => { v.total = v.items.reduce((s, i) => s + i.price * i.quantity, v.deliveryBilled || 0) - (v === invoices[0] ? 190 : 0); });
+}
 const ledger = buildCustomerLedger(CUST_ID, { customers, invoices, payments });
 const invoice = invoices[1];
 const payRow = ledger.rows.find(r => r.credit > 0 && !r.id.endsWith('-PAY')) || ledger.rows.find(r => r.credit > 0);

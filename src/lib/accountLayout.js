@@ -58,10 +58,20 @@ export const ledgerParts = (c) => {
   }));
   const total = { dr: fig(d.totalDebit), cr: fig(d.totalCredit), bal: fig(closing) };
   const table = { dates: list.map(r => r.date), drs: [...list.map(r => r.dr), total.dr], crs: [...list.map(r => r.cr), total.cr], bals: [...list.map(r => r.bal), total.bal] };
-  const under = (r) => (simple ? [] : [
-    ...(r.lineItems || []).map(li => ({ left: `${li.isBonus ? '+ ' : ''}${li.name} x${li.qty}${li.isBonus ? '' : ` @ Rs.${fig(li.price)}`}`, right: li.isBonus ? 'FREE' : `Rs.${fig(li.subtotal)}` })),
-    ...(num(r.deliveryBilled) > 0 ? [{ left: '+ Delivery', right: `Rs.${fig(r.deliveryBilled)}` }] : []),
-  ]);
+  // Detailed: what each bill was for, in columns of its own. A bill's discount is not on the ledger entry, but it is
+  // what is left between the items and the amount charged; without it the lines do not add up to the Dr beside them.
+  const under = (r) => {
+    if (simple) return [];
+    const items = r.lineItems || [], delivery = num(r.deliveryBilled);
+    const off = num(r.debit) > 0 && items.length ? items.reduce((s, li) => s + num(li.subtotal), delivery) - num(r.debit) : 0;
+    return [
+      ...items.map(li => ({ name: String(li.name || '-'), calc: li.isBonus ? String(li.qty || 0) : `${li.qty || 0} × ${fig(li.price)}`, amount: li.isBonus ? 'Free' : fig(li.subtotal) })),
+      ...(delivery > 0 ? [{ name: 'Delivery', calc: '', amount: fig(delivery) }] : []),
+      ...(off >= 1 ? [{ name: 'Discount', calc: '', amount: `- ${fig(off)}` }] : []),
+    ];
+  };
+  const inside = rows.map(under);
+  table.calcs = inside.flat().map(u => u.calc); table.sums = inside.flat().map(u => u.amount);
   return [
     { part: 'title', title: c.docLabel, ref: '', date: '' },
     { part: 'party', label: 'Account holder', name: who(c), by: c.today ? `Printed ${c.today}` : '',
@@ -70,8 +80,8 @@ export const ledgerParts = (c) => {
     ...sums([{ label: 'Opening', value: rs(d.openingBal) }, { label: 'Debit (Dr)', value: rs(d.totalDebit) }, { label: 'Credit (Cr)', value: rs(d.totalCredit) }, { label: 'Balance', value: rs(closing), bold: true, rule: true, last: true }]),
     { part: 'gap' },
     { part: 'ledgerHead', table },
-    ...list.flatMap((r, i) => [{ part: 'ledgerRow', table, ...r }, ...under(rows[i]).map((u, k, a) => ({ part: 'ledgerLine', table, ...u, end: k === a.length - 1 }))]),
-    ...(list.length ? [] : [{ part: 'ledgerLine', table, left: 'No transactions in this period', right: '', first: true, end: true }]),
+    ...list.flatMap((r, i) => [{ part: 'ledgerRow', table, ...r, apart: !simple }, ...inside[i].map((u, k, a) => ({ part: 'ledgerItem', table, ...u, first: k === 0, end: k === a.length - 1 }))]),
+    ...(list.length ? [] : [{ part: 'ledgerNone', text: 'No transactions in this period' }]),
     { part: 'ledgerTotal', table, ...total },
     { part: 'due', label: 'CLOSING BALANCE', value: rs(closing) },
   ];
