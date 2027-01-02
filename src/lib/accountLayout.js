@@ -81,15 +81,18 @@ export const ledgerParts = (c) => {
     { part: 'gap' },
     ...sums([{ label: 'Opening', value: rs(d.openingBal) }, { label: 'Debit (Dr)', value: rs(d.totalDebit) }, { label: 'Credit (Cr)', value: rs(d.totalCredit) }, { label: 'Balance', value: rs(closing), bold: true, rule: true, last: true }]),
     { part: 'gap' },
-    { part: 'ledgerHead', table },
-    // A bill reads as a sum: what it is, its lines, and only then its total, under Dr with the balance it leaves.
-    ...list.flatMap((r, i) => (inside[i].length ? [
-      { part: 'ledgerOpen', date: r.date, desc: r.desc }, { part: 'ledgerItemHead', table },
-      ...inside[i].map((u, k, a) => ({ part: 'ledgerItem', table, ...u, end: k === a.length - 1 })),
-      { part: 'ledgerClose', table, label: closeLabel(rows[i]), dr: r.dr, cr: r.cr, bal: r.bal },
-    ] : [{ part: 'ledgerRow', table, ...r, apart: !simple }])),
+    ...(simple ? [{ part: 'ledgerHead', table }, ...list.map(r => ({ part: 'ledgerRow', table, ...r }))]
+      // Detailed: ONE table, the invoice's own (Item, Qty, Rate, Amount), and every figure on its one right edge. A bill reads
+      // as a sum: its lines, its total, the balance it leaves. Dr, Cr and Balance columns as well made two grids on one roll.
+      : [{ part: 'ledgerItemHead', table }, ...list.flatMap((r, i) => [
+        { part: 'ledgerOpen', date: r.date, desc: r.desc },
+        ...inside[i].map((u, k) => ({ part: 'ledgerItem', table, ...u, first: k === 0 })),
+        ...[[r.dr, 'Dr'], [r.cr, 'Cr']].filter(([v]) => v).map(([v, side]) => ({ part: 'ledgerSum', rule: inside[i].length > 0, bold: true,
+          label: `${inside[i].length ? closeLabel(rows[i]) : side === 'Dr' ? 'Debit' : 'Credit'} (${side})`, value: side === 'Cr' ? `- ${v}` : v })),
+        { part: 'ledgerSum', label: 'Balance', value: r.bal, end: true },
+      ])]),
     ...(list.length ? [] : [{ part: 'ledgerNone', text: 'No transactions in this period' }]),
-    { part: 'ledgerTotal', table, ...total },
+    ...(simple ? [{ part: 'ledgerTotal', table, ...total }] : []),      // detailed: the same totals stand in the box above
     { part: 'due', label: 'CLOSING BALANCE', value: rs(closing) },
   ];
 };

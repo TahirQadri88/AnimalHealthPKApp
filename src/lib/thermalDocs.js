@@ -111,8 +111,8 @@ const NOTE_LINES = {
     left.slice(1).forEach(l => m.add(`  ${l}`, { small: true }));
   },
   ledgerOpen: (m, p) => m.para(`${p.date}  ${p.desc}`, { bold: true }),
-  ledgerClose: (m, p) => { const k = grid(p.table); m.add(padR(p.label, k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
-  ledgerItemHead: () => {},
+  ledgerSum: (m, p) => { m.kv(p.label, p.value, { bold: !!p.bold }); if (p.end) m.rule(); },
+  ledgerItemHead: (m) => m.rule(),
   ledgerNone: (m, p) => m.add(p.text),
   ledgerTotal: (m, p) => { const k = grid(p.table); m.rule(); m.add(padR('Totals', k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
 };
@@ -201,7 +201,7 @@ export const buildThermalDoc = (c) => {
 };
 
 // The statement's table as plain lines costs a few dozen bytes a row, drawn a few thousand.
-const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerOpen', 'ledgerClose', 'ledgerItemHead', 'ledgerItem', 'ledgerTotal']);
+const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerOpen', 'ledgerSum', 'ledgerItemHead', 'ledgerItem', 'ledgerTotal']);
 export const MAX_JOB = 600000;       // a phone's job travels inside a 1 MB database record (lib/printQueue.js)
 /** Encode with every box drawn; a statement too long for that keeps its boxes but prints its table in the printer's letters. */
 export const encodeDoc = (ops, { drawBlock, ...opts }, max = MAX_JOB) => {

@@ -31,10 +31,10 @@ const ALL = {
   creditnote: () => doc({ docType: 'creditnote', docLabel: 'Sales Return / Credit Note', data: { ...inv, id: 'CN-0042', total: 34500, originalInvoiceId: 'INV-8812', reason: 'Damaged in transit' }, creditLedger: { prevBalance: 90050, newBalance: 55550 } }),
   dispatch: () => doc({ docType: 'dispatch', docLabel: 'Dispatch Note', data: { ...inv, driverName: 'Ali Raza', driverPhone: '0345-1112222', customerDetails: { contactPerson: 'Abdul Qadir', phone: '0300-1234567', address1: 'Shop 12, Main Bazaar, Landhi Industrial Area, Karachi', map1: 'maps.example/abc' } } }),
   receipt: () => doc({ docType: 'receipt', docLabel: 'Payment Receipt', data: { id: 'REC-0101', date: '28-Oct-26', customerName: 'Abdul Qadir Shan Cattle', receivedAmount: 30000, discount: 250, totalCredit: 30250, prevBalance: 105500, newBalance: 75250, note: 'Cash' } }),
-  ledger: () => doc({ docType: 'ledger', docLabel: 'Account Statement', rows: [
+  ledger: (ledgerMode = 'detailed') => doc({ docType: 'ledger', docLabel: 'Account Statement', rows: [
     { id: 'INV-8801', date: '20-Oct-26', desc: 'Sales Invoice', ref: 'INV-8801', debit: 47000, credit: 0, balance: 105250, deliveryBilled: 400, lineItems: [{ name: LONG, qty: 12, price: 2400, subtotal: 28800 }, { name: 'Hepta Sef', qty: 3, isBonus: true }] },
     { id: 'REC-0101', date: '28-Oct-26', desc: 'Payment Received', debit: 0, credit: 30000, balance: 75250 },
-  ], data: { customerName: 'Abdul Qadir Shan Cattle', phone: '0300-1234567', dateRange: { start: '01-Oct-26', end: '05-Nov-26' }, openingBal: 58250, totalDebit: 47000, totalCredit: 30000, ledgerMode: 'detailed' } }),
+  ], data: { customerName: 'Abdul Qadir Shan Cattle', phone: '0300-1234567', dateRange: { start: '01-Oct-26', end: '05-Nov-26' }, openingBal: 58250, totalDebit: 47000, totalCredit: 30000, ledgerMode } }),
   aging: () => doc({ docType: 'report', docLabel: 'Receivables Aging', isAging: true, agingBuckets: [{ key: 'b0', label: 'Current (0-30)' }, { key: 'b90', label: '90+ days' }],
     aging: { customerCount: 2, grandTotal: 125000, totals: { b0: 6500, b90: 118500 }, rows: [{ name: `${LONG} Dairy Farm`, totalOutstanding: 118500, oldestAgeDays: 182, lastPayment: { date: '12-Nov-26', amount: 20000 }, phone: '0300-1234567', buckets: { b90: 118500 } }, { name: 'Al Shaheer Poultry', totalOutstanding: 6500, oldestAgeDays: 12, buckets: { b0: 6500 } }] },
     data: { title: 'Receivables Aging', view: 'Aging', dateFilter: 'As at 05-Nov-26', generatedOn: '05-Nov-26', appliedFilters: { scope: 'All buckets' } } }),
@@ -171,14 +171,12 @@ describe('direct thermal documents', () => {
   const ends = (lines) => { const h = lines.find(l => l.startsWith('Date')); return ['Dr', 'Cr', 'Balance'].map(k => h.indexOf(k) + k.length); };
 
   it('ledger: five columns, Dr, Cr and Balance each ending under their heading', () => {
-    const lines = previewReceipt(ALL.ledger());
+    const lines = previewReceipt(ALL.ledger('simple'));
     const [dr, cr, bal] = ends(lines);
     expect(bal).toBe(48);
-    const inv = lines.find(l => l.startsWith('Bill Total'));       // the bill's own line names it; its figures come after its items
-    expect(lines.find(l => l.startsWith('20-Oct')).trim()).toBe('20-Oct Sales Invoice INV-8801');
-    expect(lines.indexOf(inv)).toBeGreaterThan(lines.findIndex(l => l.includes('12 x 2,400')));
+    const inv = lines.find(l => l.startsWith('20-Oct'));
     const pay = lines.find(l => l.startsWith('28-Oct'));
-    expect(inv.slice(0, dr)).toMatch(/^Bill Total\s+47,000$/);
+    expect(inv.slice(0, dr)).toMatch(/Sales Invoice\s+47,000$/);
     expect(inv.slice(dr, cr).trim()).toBe('');                    // nothing in Cr for a debit
     expect(inv.slice(cr)).toMatch(/^\s+105,250$/);
     expect(pay).toMatch(/^28-Oct Payment Received\s+30,000\s+75,250$/);
@@ -190,8 +188,6 @@ describe('direct thermal documents', () => {
     expect(totals).toMatch(/75,250$/);
     const t = lines.join('\n');
     expect(t).toContain('Rs. 75,250');
-    expect(t).toMatch(/12 x 2,400\s+28,800/);
-    expect(t).toMatch(/Hepta Sef\s+3\s+Free/);
     expect(t).not.toMatch(/\d (Dr|Cr)\b/);                       // no amount carries a Dr / Cr mark: the column says it
   });
 
@@ -242,6 +238,13 @@ describe('direct thermal documents', () => {
     expect(a.match(/Receivables Aging/gi).length).toBe(1);
   });
 
+  it('ledger, detailed: each entry reads down as a sum on one right edge: items, total, the balance it leaves', () => {
+    const lines = previewReceipt(ALL.ledger()).map(l => l.trimEnd()), t = lines.join('\n');
+    expect(t).toMatch(/20-Oct Sales Invoice INV-8801\n[^]*12 x 2,400\s+28,800\n[^]*Hepta Sef\s+3\s+Free\n[^]*Bill Total \(Dr\)\s+47,000\nBalance\s+105,250\n/);
+    expect(t).toMatch(/28-Oct Payment Received\nCredit \(Cr\)\s+- 30,000\nBalance\s+75,250\n/);
+    lines.filter(l => /^(Bill Total|Credit \(Cr\)\s+-|Balance )/.test(l)).forEach(l => expect(l.length).toBe(48));
+  });
+
   it('only documents the thermal roll offers have a direct layout', () => {
     expect(hasThermalDoc('invoice')).toBe(true);
     expect(hasThermalDoc('report', true)).toBe(true);
@@ -255,7 +258,7 @@ describe('a statement too long to draw', () => {
   it('prints its table in the printer\'s letters and keeps the boxes round it; a short one is all drawn', () => {
     const asked = [], drawBlock = (b) => { asked.push(b.note?.part || b.kind); return { bits: new Uint8Array(72 * 8), width: 576, height: 8 }; };
     const ops = ALL.ledger(), all = encodeDoc(ops, { drawBlock });
-    expect(asked).toContain('ledgerRow');
+    expect(asked).toContain('ledgerSum');
     const light = encodeDoc(ops, { drawBlock }, all.length - 1);
     const said = String.fromCharCode(...light);
     expect(said).toMatch(/20-Oct Sales Invoice/);

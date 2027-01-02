@@ -109,7 +109,7 @@ describe('the dispatch note in boxes', () => {
       estimate: [estimateParts({ ...base, docLabel: 'Price Estimate / Quotation', data }), ['Rs. 29,400,000', 'Rs. 29,400,400']],
       credit: [creditParts({ ...base, docLabel: 'Sales Return / Credit Note', data }), ['- Rs. 29,400,000', 'Rs. 30,000,000', 'Rs. 600,000', 'Ref Invoice: INV-1']],
       receipt: [receiptParts({ ...base, docLabel: 'Payment Receipt', data }), ['Rs. 1,234,567', '- Rs. 1,234,817', 'Rs. 1,000,000', '- Rs. 250']],
-      ledger: [led(47000), ['47,000', '-47,000', '294,000', '12', '24,500', 'Free', 'Qty', 'Amount', 'Period: a - b']],
+      ledger: [led(47000), ['47,000', '-47,000', '294,000', '12', '24,500', 'Free', 'QTY', 'AMOUNT', 'Bill Total (Dr)', 'Period: a - b']],
       ledgerHuge: [led(123456789), ['123,456,789', '-123,456,789']],
       ledgerEmpty: [ledgerParts({ ...base, docLabel: 'Account Statement', rows: [], data: { customerName: 'A', dateRange: { start: 'a', end: 'b' } } }), ['No transactions in this period']],
     };
@@ -137,17 +137,15 @@ describe('the dispatch note in boxes', () => {
     expect(lines({ debit: 1300 }, 'simple')).toEqual([]);
   });
 
-  it('the detailed statement: no figure crosses a column line, however long the prices', () => {
-    [[25, 9980], [250, 13500], [12, 1245000], [1, 5]].forEach(([qty, price]) => {
-      const sum = qty * price;   // and no receipt at all, so Cr has nothing of its own to make it wide
+  it('the detailed statement: every figure ends on the edge of its own column, however long the prices', () => {
+    [[25, 9980], [250, 13500], [12, 1245000], [3, 5]].forEach(([qty, price]) => {
+      const sum = qty * price;
       const parts = ledgerParts({ docLabel: 'Account Statement', fmtDate: (s) => s, rows: [{ date: '01-Jan-27', desc: 'Sales Invoice', debit: sum, balance: sum, lineItems: [{ name: LONG, qty, price, subtotal: sum }] }], data: { customerName: 'A', dateRange: {}, ledgerMode: 'detailed' } });
-      expect(parts.filter(p => /^ledger(Open|Item|Close)$/.test(p.part)).map(p => p.part)).toEqual(['ledgerOpen', 'ledgerItem', 'ledgerClose']);   // the total after its lines
-      ['ledgerClose', 'ledgerItemHead', 'ledgerItem'].forEach(name => {
-        const { g, drawn } = canvas(); drawPart(g, part(parts, name), THEME);
-        const lines = drawn.filter(d => !d.text && d.w === 1).map(d => d.x), texts = drawn.filter(d => d.text);
-        expect(lines.length).toBe(name === 'ledgerClose' ? 3 : 5);
-        texts.forEach(d => lines.forEach(x => expect(d.x < x && d.x + d.w > x, `${name} ${d.text} crosses ${x}`).toBe(false)));
-      });
+      expect(parts.filter(p => /^ledger(Open|Item|Sum)$/.test(p.part)).map(p => p.label || p.part)).toEqual(['ledgerOpen', 'ledgerItem', 'Bill Total (Dr)', 'Balance']);   // the total after its lines
+      const ends = (p) => { const { g, drawn } = canvas(); drawPart(g, p, THEME); return drawn.filter(d => d.text).map(d => [d.text, Math.round(d.x + d.w)]); };
+      const end = (list, s) => list.find(([text]) => text === s)[1], head = ends(part(parts, 'ledgerItemHead')), item = ends(part(parts, 'ledgerItem')), f = (v) => v.toLocaleString('en-US');
+      expect([f(qty), f(price), f(sum)].map(s => end(item, s))).toEqual(['QTY', 'RATE', 'AMOUNT'].map(s => end(head, s)));
+      parts.filter(p => p.part === 'ledgerSum').forEach(p => expect(end(ends(p), p.value)).toBe(end(head, 'AMOUNT')));
     });
   });
 

@@ -106,21 +106,20 @@ const ledgerColumns = (g, t, table) => {
 };
 const uprights = (g, t, k, h) => { g.fillStyle = t.hair; k.lines.forEach(x => g.fillRect(x, 0, 1, h)); };
 
-// The table inside a detailed statement's bill, measured from every line of every bill so they all agree.
-const IN = 12, INNER = [19, 25], SMALL = [16, 22], keptInner = new WeakMap();
+// The detailed statement's one table, measured from every line of every bill so they all agree.
+const INNER = [20, 26], keptInner = new WeakMap();
 const innerColumns = (g, t, table) => {
   const seen = keptInner.get(table);
   if (seen?.t === t) return seen.k;
   const wide = (arr, head) => {
-    font(g, t, 700, SMALL[0]); const h = g.measureText(head).width;
+    font(g, t, 700, LABEL[0]); const h = g.measureText(head).width;
     font(g, t, BODY, INNER[0]); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
   };
-  const end = WIDTH - IN, amt = end - wide(table.sums, 'Amount') - 16, rate = amt - wide(table.rates, 'Rate') - 16, qty = rate - wide(table.qtys, 'Qty') - 16;
-  const k = { lines: [qty, rate, amt], ends: [rate - 8, amt - 8, end - 8] };
+  const rate = R - wide(table.sums, 'AMOUNT') - 18, qty = rate - wide(table.rates, 'RATE') - 18;
+  const k = { ends: [qty, rate, R], name: qty - wide(table.qtys, 'QTY') - 14 };
   keptInner.set(table, { t, k });
   return k;
 };
-const innerSides = (g, k, y, to) => [IN, ...k.lines, WIDTH - IN - 1].forEach(x => g.fillRect(x, y, 1, to - y));
 
 const DRAW = {
   gap: () => GAP,
@@ -289,8 +288,7 @@ const DRAW = {
     font(g, t, BODY, k.size[0]);
     const words = wrapPx(g, p.desc, k.room), H = top * 2 + words.length * lh;
     if (paint) {
-      if (p.apart && t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
-      box(g, t, H, { top: p.apart ? 2 : 1 }); uprights(g, t, k, H);
+      box(g, t, H, { top: 1 }); uprights(g, t, k, H);
       font(g, t, BODY, k.size[0]);
       say(g, p.date, L, top, k.size, t.ink); words.forEach((s, i) => say(g, s, k.words, top + i * lh, k.size, t.ink));
       [p.dr, p.cr].forEach((s, i) => say(g, s, k.ends[i], top, k.size, t.ink, 'right'));
@@ -299,49 +297,44 @@ const DRAW = {
     return H;
   },
 
-  // The detailed statement's bill: a line saying what it is, what it was for, then its total in the statement's columns.
+  // The detailed statement: one table, headed once. Each entry is a line saying what it is, its items, then its total and
+  // the balance it leaves, all on the same right edge.
+  ledgerItemHead: (g, p, t, paint) => {
+    const k = innerColumns(g, t, p.table), H = 38;
+    if (paint) {
+      if (t.headFill) { g.fillStyle = t.headFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H);
+      font(g, t, 700, LABEL[0]); say(g, 'ITEM', L, 7, LABEL, t.headInk);
+      ['QTY', 'RATE', 'AMOUNT'].forEach((s, i) => say(g, s, k.ends[i], 7, LABEL, t.headInk, 'right'));
+    }
+    return H;
+  },
   ledgerOpen: (g, p, t, paint) => {
-    font(g, t, 700, ITEM[0] - 5);
-    const size = [ITEM[0] - 5, 27], x = L + Math.ceil(g.measureText(p.date).width) + 14, words = wrapPx(g, p.desc, R - x), H = 12 + words.length * size[1];
+    const size = [22, 28]; font(g, t, 700, size[0]);
+    const x = L + Math.ceil(g.measureText(p.date).width) + 14, words = wrapPx(g, p.desc, R - x), H = 14 + words.length * size[1];
     if (paint) {
       if (t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
       box(g, t, H);
-      font(g, t, 700, size[0]); say(g, p.date, L, 6, size, t.ink); words.forEach((s, i) => say(g, s, x, 6 + i * size[1], size, t.ink));
-    }
-    return H;
-  },
-  ledgerClose: (g, p, t, paint) => {
-    const k = ledgerColumns(g, t, p.table), H = 12 + k.size[1];
-    if (paint) {
-      box(g, t, H, { top: 1 }); g.fillStyle = t.hair; k.lines.slice(1).forEach(x => g.fillRect(x, 0, 1, H));
-      font(g, t, 700, k.size[0]); say(g, p.label, k.lines[1] - 10, 6, k.size, t.ink, 'right');
-      [p.dr, p.cr, p.bal].forEach((s, i) => say(g, s, k.ends[i], 6, k.size, t.ink, 'right'));
-    }
-    return H;
-  },
-
-  // What a bill was for: a small table of its own, set in from both sides, with its own
-  // headings. The statement's columns stop above it. Lined up with them, a rate read as a debit and an amount as a credit.
-  ledgerItemHead: (g, p, t, paint) => {
-    const k = innerColumns(g, t, p.table), H = 36, top = 8;
-    if (paint) {
-      box(g, t, H, { top: 0 });
-      if (t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(IN, top, WIDTH - 2 * IN, H - top); }
-      g.fillStyle = t.hair; g.fillRect(IN, top, WIDTH - 2 * IN, 1); g.fillRect(IN, H - 1, WIDTH - 2 * IN, 1); innerSides(g, k, top, H);
-      font(g, t, 700, SMALL[0]); say(g, 'Item', IN + 8, top + 2, SMALL, t.label);
-      ['Qty', 'Rate', 'Amount'].forEach((s, i) => say(g, s, k.ends[i], top + 2, SMALL, t.label, 'right'));
+      font(g, t, 700, size[0]); say(g, p.date, L, 7, size, t.ink); words.forEach((s, i) => say(g, s, x, 7 + i * size[1], size, t.ink));
     }
     return H;
   },
   ledgerItem: (g, p, t, paint) => {
-    const k = innerColumns(g, t, p.table);
+    const k = innerColumns(g, t, p.table), top = 4;
     font(g, t, BODY, INNER[0]);
-    const words = wrapPx(g, p.name, k.lines[0] - IN - 16), h = 4 + words.length * INNER[1] + (p.end ? 4 : 0), H = h + (p.end ? 10 : 0);
+    const words = wrapPx(g, p.name, k.name - L), H = top + 4 + words.length * INNER[1];
     if (paint) {
-      box(g, t, H, { top: 0 });
-      g.fillStyle = t.hair; innerSides(g, k, 0, h); if (p.end) g.fillRect(IN, h - 1, WIDTH - 2 * IN, 1);
-      font(g, t, BODY, INNER[0]); words.forEach((s, i) => say(g, s, IN + 8, 3 + i * INNER[1], INNER, t.ink));
-      [p.qty, p.rate, p.amount].forEach((s, i) => say(g, s, k.ends[i], 3, INNER, t.ink, 'right'));
+      box(g, t, H, { top: p.first ? 1 : 0 });
+      font(g, t, BODY, INNER[0]); words.forEach((s, i) => say(g, s, L, top + i * INNER[1], INNER, t.ink));
+      [p.qty, p.rate, p.amount].forEach((s, i) => say(g, s, k.ends[i], top, INNER, t.ink, 'right'));
+    }
+    return H;
+  },
+  ledgerSum: (g, p, t, paint) => {
+    const size = [22, 28], top = p.bold ? 5 : 0, H = top + size[1] + (p.end ? 8 : 0);
+    if (paint) {
+      box(g, t, H, { top: p.rule ? 1 : 0 });
+      font(g, t, p.bold ? 700 : 500, size[0]); say(g, p.label, L, top, size, t.ink); say(g, p.value, R, top, size, t.ink, 'right');
     }
     return H;
   },
