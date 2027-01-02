@@ -36,14 +36,6 @@ export const escpos = () => {
     invert: (on) => push(GS, 0x42, on ? 1 : 0),
     /** Left margin and printable width, in dots: keeps ink inside what the head really reaches. */
     area: (left, width) => push(GS, 0x4c, lo(clamp(left, 0, 65535)), hi(clamp(left, 0, 65535)), GS, 0x57, lo(clamp(width, 8, 65535)), hi(clamp(width, 8, 65535))),
-    /** Positions below are counted in dots (1/203 inch), whatever the printer's own default unit is. */
-    dots: () => push(GS, 0x50, 203, 203),
-    /** Move along the line to a dot, so a column can start anywhere, not only on a letter's edge. */
-    at: (x) => push(ESC, 0x24, lo(clamp(x, 0, 65535)), hi(clamp(x, 0, 65535))),
-    /** Dots from one line to the next; 0 puts the printer's default back. */
-    pitch: (n = 0) => (n > 0 ? push(ESC, 0x33, clamp(n, 1, 255)) : push(ESC, 0x32)),
-    /** A black line 24 dots tall and `w` wide, on the same line as text: the side of a box or a column. */
-    upright: (w = 1) => { push(ESC, 0x2a, 33, lo(w), hi(w)); for (let i = 0; i < w * 3; i++) out.push(0xff); return api; },
     /** Text without a line end. */
     text: (s) => { for (const ch of toPrinterText(s)) out.push(ch.charCodeAt(0)); return api; },
     /** Text and a line end. */

@@ -18,7 +18,9 @@ const NAME = [38, 42], ITEM = [26, 32], TEXT = [24, 31], LABEL = [18, 26];   // 
 
 // ── Drawing ───────────────────────────────────────────────────────────────
 
-const font = (g, t, weight, px, serif) => { g.font = `${t.heavy ? 700 : weight} ${px}px ${serif ? t.serif : t.sans}`; };
+// BODY is the weight of everything that is read rather than summed: names, figures, addresses, notes. The theme sets it.
+const BODY = 'body';
+const font = (g, t, weight, px, serif) => { g.font = `${weight === BODY ? t.body : weight} ${px}px ${serif ? t.serif : t.sans}`; };
 const track = (g, px) => { try { g.letterSpacing = `${px}px`; } catch { /* older canvas: no tracking */ } };
 // Centres the capitals in the line, so the padding above and below a line is equal to the eye.
 const base = (y, [px, lh]) => Math.round(y + (lh + px * 0.7) / 2);
@@ -60,7 +62,7 @@ const columns = (g, t, table) => {
   const widest = (arr, head) => Math.ceil(Math.max(0, ...[head, ...arr].map(s => g.measureText(s).width)));
   font(g, t, 700, ITEM[0]);
   const qty = Math.max(84, widest(table.qtys, 'QTY') + 2 * PAD);
-  font(g, t, 500, TEXT[0]);
+  font(g, t, BODY, TEXT[0]);
   const unit = table.units.length ? Math.min(150, Math.max(84, widest(table.units, 'UNIT') + 2 * PAD)) : 0;
   const qtyX = WIDTH - qty;
   return { qtyX, unitX: qtyX - unit, unit };
@@ -68,19 +70,18 @@ const columns = (g, t, table) => {
 const colLines = (g, color, k, h) => { g.fillStyle = color; if (k.unit) g.fillRect(k.unitX, 0, 1, h); g.fillRect(k.qtyX, 0, 1, h); };
 
 // The bill's columns, each as wide as its widest figure: where the dividing lines fall and where figures end.
-const BILL = [23, 29], COL = 11;
+const BILL = [23, 29], COL = 8;
 const billColumns = (g, t, table) => {
   const wide = (arr, head, weight) => {
     font(g, t, 700, LABEL[0]); const h = g.measureText(head).width;
     font(g, t, weight, BILL[0]); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
   };
-  const amt = R - wide(table.amounts, 'AMOUNT', 700) - COL, rate = amt - wide(table.rates, 'RATE', 500) - 2 * COL, qty = rate - wide(table.qtys, 'QTY', 700) - 2 * COL;
+  const amt = R - wide(table.amounts, 'AMOUNT', 700) - COL, rate = amt - wide(table.rates, 'RATE', BODY) - 2 * COL, qty = rate - wide(table.qtys, 'QTY', 700) - 2 * COL;
   return { lines: [qty, rate, amt], ends: [rate - COL, amt - COL, R] };
 };
 
 const DRAW = {
   gap: () => GAP,
-  rule: (g, p, t, paint) => { if (paint) { g.fillStyle = t.edge; g.fillRect(0, 0, WIDTH, 2); } return 2; },
 
   title: (g, p, t, paint) => {
     const H = 48;
@@ -101,7 +102,7 @@ const DRAW = {
     const names = wrapPx(g, p.name, R - L), H = nameY + names.length * NAME[1] + PAD - 4;
     if (paint) {
       box(g, t, H, { bottom: 1 }); label(g, t, p.label, PAD - 2);
-      if (p.by) { font(g, t, 500, LABEL[0] + 2); say(g, p.by, R, PAD - 2, LABEL, t.ink, 'right'); }
+      if (p.by) { font(g, t, BODY, LABEL[0] + 2); say(g, p.by, R, PAD - 2, LABEL, t.ink, 'right'); }
       font(g, t, 700, NAME[0], true); names.forEach((n, i) => say(g, n, L, nameY + i * NAME[1], NAME, t.ink));
     }
     return H;
@@ -116,7 +117,7 @@ const DRAW = {
     const names = wrapPx(g, p.name, R - L), nameY = y;
     y += names.length * NAME[1] + (qr ? 14 : 6);   // clear space above the code, or it scans badly
     const bodyY = y, room = R - L - (qr ? side + 2 * PAD : 0);
-    const rows = p.details.flatMap(d => { font(g, t, d.bold ? 700 : 500, TEXT[0]); return wrapPx(g, d.text, room).map(text => ({ text, bold: d.bold })); });
+    const rows = p.details.flatMap(d => { font(g, t, d.bold ? 700 : BODY, TEXT[0]); return wrapPx(g, d.text, room).map(text => ({ text, bold: d.bold })); });
     const textH = rows.length * TEXT[1];
     // The code sits level with the details, its foot level with its caption.
     const bodyH = Math.max(textH + (qr ? LABEL[1] + 8 : 0), side);
@@ -126,7 +127,7 @@ const DRAW = {
       box(g, t, H);
       label(g, t, 'Deliver to', labelY);
       font(g, t, 700, NAME[0], true); names.forEach((n, i) => say(g, n, L, nameY + i * NAME[1], NAME, t.ink));
-      rows.forEach((r, i) => { font(g, t, r.bold ? 700 : 500, TEXT[0]); say(g, r.text, L, bodyY + i * TEXT[1], TEXT, t.ink); });
+      rows.forEach((r, i) => { font(g, t, r.bold ? 700 : BODY, TEXT[0]); say(g, r.text, L, bodyY + i * TEXT[1], TEXT, t.ink); });
       if (qr) {
         const x0 = R - side;
         g.fillStyle = '#fff'; g.fillRect(x0 - 2 * cell, bodyY - 2 * cell, side + 4 * cell - 2, side + 4 * cell - 2);
@@ -145,7 +146,7 @@ const DRAW = {
     p.rows.forEach(([left, right]) => {
       font(g, t, 700, TEXT[0]);
       const rw = right ? g.measureText(right).width : 0;
-      font(g, t, 500, TEXT[0]);
+      font(g, t, BODY, TEXT[0]);
       const beside = rw <= (R - L) * 0.5;      // a very long number takes a line of its own
       wrapPx(g, left, R - L - (right && beside ? rw + PAD : 0)).forEach((text, i) => { out.push({ y, text, right: i === 0 && beside ? right : '' }); y += TEXT[1]; });
       if (right && !beside) { font(g, t, 700, TEXT[0]); wrapPx(g, right, R - L).forEach(text => { out.push({ y, text, bold: true }); y += TEXT[1]; }); }
@@ -156,7 +157,7 @@ const DRAW = {
       box(g, t, H, { bottom: 1 });
       label(g, t, p.label, labelY);
       out.forEach(o => {
-        font(g, t, o.bold ? 700 : 500, TEXT[0]); say(g, o.text, L, o.y, TEXT, t.ink);
+        font(g, t, o.bold ? 700 : BODY, TEXT[0]); say(g, o.text, L, o.y, TEXT, t.ink);
         if (o.right) { font(g, t, 700, TEXT[0]); say(g, o.right, R, o.y, TEXT, t.ink, 'right'); }
       });
     }
@@ -179,16 +180,16 @@ const DRAW = {
 
   item: (g, p, t, paint) => {
     const k = columns(g, t, p.table), top = 9;
-    font(g, t, 500, ITEM[0]);
+    font(g, t, BODY, ITEM[0]);
     const names = wrapPx(g, p.name, k.unitX - L - PAD);
-    font(g, t, 500, TEXT[0]);
+    font(g, t, BODY, TEXT[0]);
     const unit = p.unit ? wrapPx(g, p.unit, k.unit - 2 * PAD + 4) : [];
     const H = top + Math.max(names.length * ITEM[1] + (p.pack ? LABEL[1] : 0), unit.length * ITEM[1]) + top;
     if (paint) {
       box(g, t, H, { top: 1 }); colLines(g, t.hair, k, H);
-      font(g, t, 500, ITEM[0]); names.forEach((n, i) => say(g, n, L, top + i * ITEM[1], ITEM, t.ink));
+      font(g, t, BODY, ITEM[0]); names.forEach((n, i) => say(g, n, L, top + i * ITEM[1], ITEM, t.ink));
       if (p.pack) { font(g, t, 700, LABEL[0]); say(g, p.pack, L, top + names.length * ITEM[1], LABEL, t.label); }
-      font(g, t, 500, TEXT[0]); unit.forEach((u, i) => say(g, u, k.unitX + PAD, top + i * ITEM[1], ITEM, t.ink));
+      font(g, t, BODY, TEXT[0]); unit.forEach((u, i) => say(g, u, k.unitX + PAD, top + i * ITEM[1], ITEM, t.ink));
       font(g, t, 700, ITEM[0]); say(g, p.qty, R, top, ITEM, t.ink, 'right');
     }
     return H;
@@ -210,12 +211,12 @@ const DRAW = {
 
   billItem: (g, p, t, paint) => {
     const k = billColumns(g, t, p.table), top = 7;
-    font(g, t, 500, BILL[0]);
+    font(g, t, BODY, BILL[0]);
     const names = wrapPx(g, p.name, k.lines[0] - L - COL), H = top * 2 + names.length * BILL[1];
     if (paint) {
       box(g, t, H, { top: 1 }); k.lines.forEach(x => { g.fillStyle = t.hair; g.fillRect(x, 0, 1, H); });
-      font(g, t, 500, BILL[0]); names.forEach((n, i) => say(g, n, L, top + i * BILL[1], BILL, t.ink));
-      [p.qty, p.rate, p.amount].forEach((s, i) => { font(g, t, i === 1 ? 500 : 700, BILL[0]); say(g, s, k.ends[i], top, BILL, t.ink, 'right'); });
+      font(g, t, BODY, BILL[0]); names.forEach((n, i) => say(g, n, L, top + i * BILL[1], BILL, t.ink));
+      [p.qty, p.rate, p.amount].forEach((s, i) => { font(g, t, i === 1 ? BODY : 700, BILL[0]); say(g, s, k.ends[i], top, BILL, t.ink, 'right'); });
     }
     return H;
   },
@@ -255,12 +256,12 @@ const DRAW = {
   },
 
   notes: (g, p, t, paint) => {
-    font(g, t, 500, TEXT[0]);
+    font(g, t, BODY, TEXT[0]);
     const rows = p.text.flatMap(s => wrapPx(g, s, R - L)), y = PAD - 2 + LABEL[1] + 2;
     const H = y + rows.length * TEXT[1] + PAD - 2;
     if (paint) {
       box(g, t, H, { bottom: 1 }); label(g, t, 'Notes', PAD - 2);
-      font(g, t, 500, TEXT[0]); rows.forEach((s, i) => say(g, s, L, y + i * TEXT[1], TEXT, t.ink));
+      font(g, t, BODY, TEXT[0]); rows.forEach((s, i) => say(g, s, L, y + i * TEXT[1], TEXT, t.ink));
     }
     return H;
   },

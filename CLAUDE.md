@@ -357,10 +357,10 @@ draws each part on a canvas on one grid: text starts on L, and the date, QR, pho
 no screen capture and no CDN) both come from it, so they cannot drift. Each part carries plain printer lines as its
 fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as nonsense). The policy's words live in
 `lib/returnPolicy.js`. The estimate, credit note, receipt and ledger are as they were.
-**Which letters the boxes should use is being settled on paper** (`lib/fontSamples.js`, Settings > Sharp thermal
-printing > Font comparison): one table in drawn letters, drawn bold, the printer's normal letter and its small one. Measured
-here: the printer's normal letter (12 dots) is WIDER than DM Sans at 23px (11.3 on average), so it fits less, not more; only the
-small one (9) fits more; its jobs are about a third to a quarter of the bytes. Printer letters get box sides by `at` + `upright`.
+**The boxes' letters were settled on paper (2027-01-02): drawn DM Sans, bold** (`body: 700` in `PAPER`, `BODY` in `boxDraw`; the
+image keeps 500, and plain sum lines stay medium so Current Bill stands out). The same table was printed four ways on the BC-85AC.
+The printer's own letters lost: no speed difference the owner could feel, no more text at normal size (12 dots a letter against
+11.3), M reads as N at the small bold size, and the box sides placed with ESC $ / ESC * came out short of the edge and broken.
 **The map QR has one source, `dispatchMap` (`lib/mapLink.js`)**: the bill's link, a link in its address, then the client's
 link as saved today if the address is unchanged (a bill copies the client when saved, so a link added later was lost and
 the QR silently missing). No usable link: the preview says which field to fill, above the document, never on it.
