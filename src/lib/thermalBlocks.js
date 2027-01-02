@@ -117,7 +117,7 @@ const drawTitle = (g, b, W, measureOnly) => {
 
 // One part of a boxed document (everything but the receivables slip), at one unit per dot. Black on white: no grey can be printed.
 // body 700: chosen on real paper (2027-01-02); the medium weight came out light beside it.
-const PAPER = { sans: SANS, serif: SERIF, body: 700, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
+export const PAPER = { sans: SANS, serif: SERIF, body: 700, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
 const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, PAPER, !measureOnly);
 
 const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, title: drawTitle };

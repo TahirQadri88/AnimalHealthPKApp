@@ -7,6 +7,7 @@ import { Plus, Search, X, Edit, Trash2, Save, Truck, MapPin, Calendar,
 // bills every invoice — impossible to load from a test.
 import { AppContext } from '../../context/AppContext';
 import { FilterSelect } from '../ui/FilterSelect';
+import { carryOver } from '../../lib/carryOver';
 import { VEHICLES, getLocalDateStr, formatDateDisp, checkDateFilter } from '../../helpers';
 import { makeArrowNav } from '../../lib/a11y';
 import { getNextSeqNum, prefixForStatus, needsRenumber } from '../../lib/docNumbers';
@@ -82,7 +83,7 @@ const pickCustomer = (c) => {
   const cid = c.id; const cName = c.name;
   const pastInvs = invoices.filter(inv => inv.customerId === cid).sort((a,b) => new Date(b.date) - new Date(a.date) || b.id.localeCompare(a.id));
   const lastInv = pastInvs[0];
-  setCurrentInvoice(prev => ({ ...prev, customerId: cid, customerName: cName, vehicle: lastInv ? (lastInv.vehicle || VEHICLES[0]) : VEHICLES[0], transportCompany: lastInv && isTransportMethod(vehicleTypes, lastInv.vehicle) ? (lastInv.transportCompany || '') : '', biltyNumber: lastInv && isTransportMethod(vehicleTypes, lastInv.vehicle) ? (lastInv.biltyNumber || '') : '', driverName: lastInv ? (lastInv.driverName || '') : '', driverPhone: lastInv ? (lastInv.driverPhone || '') : '', riderId: lastInv ? (lastInv.riderId || '') : '', deliveryAddressKey: lastInv ? (lastInv.deliveryAddressKey || 'address1') : 'address1', deliveryBilled: lastInv ? (lastInv.deliveryBilled || 0) : 0, transportExpense: lastInv ? (lastInv.transportExpense || 0) : 0 }));
+  setCurrentInvoice(prev => ({ ...prev, customerId: cid, customerName: cName, ...carryOver(c, lastInv, vehicleTypes, VEHICLES[0]) }));
   setShowCustomerDrop(false); setHiCustomer(-1);
   setTimeout(() => prodSearchRef.current?.focus(), 80);
 };

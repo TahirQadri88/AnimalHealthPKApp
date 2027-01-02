@@ -14,7 +14,7 @@ import { buildThermalDoc, hasThermalDoc, encodeDoc } from '../lib/thermalDocs';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 import { contactName } from '../lib/dispatchLayout';
-import { docImage, hasDocImage } from '../lib/docImage';
+import { docImage, docStrips, docImageKey, hasDocImage } from '../lib/docImage';
 
 // Format: 'thermal' | 'a5' | 'a4'
 //
@@ -626,6 +626,13 @@ const handleIosPdf = async (mono) => {
   showToast(mono ? 'Preparing for print…' : 'Preparing PDF…');
   let clone = null;
   try {
+    const targetW = isThermal ? 302 : isA5 ? 559 : 794;   // the receipt at the width the Image button captures it
+    let canvas = null, strips = null, scale, totalH, marks = [], tableOpts = {}, headerTop = 0, headerBottom = 0;
+    if (isThermal && hasDocImage(docType)) {              // drawn in the boxes the paper and the preview have; else captured below
+      try { strips = await docStrips(layoutContext(), mono); scale = strips[0].width / targetW; totalH = strips.reduce((h, s) => h + s.height, 0) / scale; }
+      catch (e) { strips = null; console.warn('[pdf] could not draw the document, capturing the receipt instead', e); }
+    }
+    if (!strips) {
     if (!window.htmlToImage) {
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('CDN timeout')), 10000);
@@ -636,7 +643,6 @@ const handleIosPdf = async (mono) => {
         document.head.appendChild(sc);
       });
     }
-    const targetW = isThermal ? 302 : isA5 ? 559 : 794;   // the receipt at the width the Image button captures it
     clone = element.cloneNode(true);
     Object.assign(clone.style, {
       position: 'fixed', top: '0', left: '0', width: targetW + 'px', maxWidth: targetW + 'px', minWidth: targetW + 'px',
@@ -666,26 +672,28 @@ const handleIosPdf = async (mono) => {
       });
       clone.style.setProperty('background', '#fff', 'important');
     }
-    const totalH = clone.scrollHeight;
+    totalH = clone.scrollHeight;
     const top = clone.getBoundingClientRect().top;
     const at = (e) => e.getBoundingClientRect();
     // Cuts may fall after a body row, a footer row or a whole block, never after the header row itself.
-    const marks = [...clone.querySelectorAll('tbody tr, tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
+    marks = [...clone.querySelectorAll('tbody tr, tfoot tr, .keep-together')].map(e => Math.round(at(e).bottom - top));
     const thead = clone.querySelector('thead');
     const tbl = thead && thead.closest('table');
-    const headerTop = thead ? Math.round(at(thead).top - top) : 0;
-    const headerBottom = thead ? Math.round(at(thead).bottom - top) : 0;
-    const tableOpts = thead ? { headerH: headerBottom - headerTop, tableStart: headerBottom, tableEnd: Math.round(at(tbl).bottom - top) } : {};
+    headerTop = thead ? Math.round(at(thead).top - top) : 0;
+    headerBottom = thead ? Math.round(at(thead).bottom - top) : 0;
+    tableOpts = thead ? { headerH: headerBottom - headerTop, tableStart: headerBottom, tableEnd: Math.round(at(tbl).bottom - top) } : {};
     // Canvas budget: Safari refuses a canvas over ~16.7M pixels.
-    const scale = Math.max(2, Math.min(isThermal ? 4 : 3, Math.floor(Math.sqrt(16000000 / (targetW * totalH)) * 4) / 4));
-    const canvas = await window.htmlToImage.toCanvas(clone, { pixelRatio: scale, backgroundColor: '#ffffff', height: totalH });
+    scale = Math.max(2, Math.min(isThermal ? 4 : 3, Math.floor(Math.sqrt(16000000 / (targetW * totalH)) * 4) / 4));
+    canvas = await window.htmlToImage.toCanvas(clone, { pixelRatio: scale, backgroundColor: '#ffffff', height: totalH });
     document.body.removeChild(clone); clone = null;
+    }
 
     // Thermal is a roll, not pages: one page 80mm wide and as long as the receipt, no cuts, no page numbers.
     const pageW = isThermal ? 226.77 : isA5 ? 419.53 : 595.28, margin = isThermal ? 10 : 24;   // points; 24pt is about 8.5mm
     const ptPerPx = pageW / targetW;
     const pageH = isThermal ? Math.ceil(totalH * ptPerPx + 2 * margin) : isA5 ? 595.28 : 841.89;
     const usable = Math.floor((pageH - 2 * margin) / ptPerPx);                            // css px one page holds
+    const jpegOf = async (cv) => new Uint8Array(await (await new Promise((res, rej) => cv.toBlob(bl => bl ? res(bl) : rej(new Error('jpeg')), 'image/jpeg', 0.92))).arrayBuffer());
     const slice = async (a, b) => {
       const sh = Math.max(1, Math.round((b - a) * scale));
       const out = document.createElement('canvas');
@@ -693,16 +701,20 @@ const handleIosPdf = async (mono) => {
       const ctx = out.getContext('2d');
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, out.width, sh);
       ctx.drawImage(canvas, 0, Math.round(a * scale), canvas.width, sh, 0, 0, out.width, sh);
-      const jpeg = new Uint8Array(await (await new Promise((res, rej) => out.toBlob(bl => bl ? res(bl) : rej(new Error('jpeg')), 'image/jpeg', 0.92))).arrayBuffer());
-      return { jpeg, pxW: out.width, pxH: sh };
+      return { jpeg: await jpegOf(out), pxW: out.width, pxH: sh };
     };
     // What the footer names: the document's own number where it has one (invoice, estimate, credit note, dispatch
     // note, receipt); for a ledger or a report, whom or what it is about. Its `id` is an internal key, a long
     // timestamp, which read as "1773230565823 - Page 1 of 3".
     const hasRef = ['invoice', 'estimate', 'creditnote', 'dispatch', 'receipt'].includes(docType);
     const footerRef = (hasRef ? data?.id : (data?.customerName || data?.title)) || docLabel;
-    const cuts = isThermal ? [[0, totalH, false]] : pageBreaks(totalH, usable, marks, tableOpts);
+    const cuts = strips ? [] : isThermal ? [[0, totalH, false]] : pageBreaks(totalH, usable, marks, tableOpts);
     const pages = [];
+    if (strips) {
+      const images = []; let y = pageH - margin;
+      for (const s of strips) { const h = s.height / scale * ptPerPx; y -= h; images.push({ jpeg: await jpegOf(s), pxW: s.width, pxH: s.height, x: 0, y, w: pageW, h }); }
+      pages.push({ images, footer: '' });
+    }
     for (let i = 0; i < cuts.length; i++) {
       const [a, b, repeat] = cuts[i];
       const images = [];
@@ -786,6 +798,27 @@ const printDirect = async () => {
   showToast(`Sharp printing did not work (${r.error}) Printing the usual way.`, 'error');
   return false;
 };
+
+// The preview of a thermal document is the picture the Image button shares, so the screen, the image and the paper agree.
+// The locked receipt markup stays on the page, out of sight: the browser's print and Save / Share are made from it. If the
+// picture cannot be drawn, that markup is shown as it always was.
+const boxed = isThermal && hasDocImage(docType);
+const [boxedState, setBoxedState] = useState('drawing');   // 'drawing' | 'ready' | 'failed'
+const boxedRef = useRef(null);
+const boxedKey = useRef('');
+useEffect(() => {
+  if (!boxed) { boxedKey.current = ''; return; }
+  const fail = (e) => { console.warn('[preview] could not draw the document, showing the plain receipt', e); setBoxedState('failed'); };
+  let key;
+  try { key = docImageKey(layoutContext()); } catch (e) { if (boxedState !== 'failed') fail(e); return; }
+  if (key === boxedKey.current) return;                     // runs after every render; draws only when something shown has changed
+  boxedKey.current = key;
+  docStrips(layoutContext()).then((strips) => {
+    if (boxedKey.current !== key || !boxedRef.current) return;   // a newer one is on its way, or the document was closed
+    strips.forEach(s => Object.assign(s.style, { display: 'block', width: '100%', height: 'auto' }));
+    boxedRef.current.replaceChildren(...strips); setBoxedState('ready');
+  }).catch((e) => { if (boxedKey.current === key) fail(e); });
+});
 
 const [sendingToShop, setSendingToShop] = useState(false);
 const handleShopPrint = async () => {
@@ -1400,7 +1433,13 @@ return (
   </div>
 
   {/* ── Document ── */}
-  <div className={previewScale < 1 ? 'px-2 pb-6' : undefined} data-skin={isThermal ? 'ink' : undefined}>
+  {boxed && boxedState !== 'failed' && (
+    <div className="no-print px-2 pt-3 pb-6">
+      {/* Hidden from screen readers: the receipt below says the same in real text. */}
+      <div ref={boxedRef} data-boxed-preview={boxedState} aria-hidden="true" className="mx-auto w-full max-w-[420px] min-h-[60vh] bg-white" />
+    </div>
+  )}
+  <div className={previewScale < 1 ? 'px-2 pb-6' : undefined} data-skin={isThermal ? 'ink' : undefined} style={boxed && boxedState !== 'failed' ? { position: 'fixed', left: '-9999px', top: 0 } : undefined}>
   <div style={previewScale < 1 ? { width: pageW, zoom: previewScale } : undefined}>
   <div
     id="print-document"

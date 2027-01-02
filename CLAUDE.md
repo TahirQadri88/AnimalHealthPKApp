@@ -326,6 +326,12 @@ see it caught. And a `min-width` or `min-height` applied to a whole class of ele
 look at what that class contains: pills built around a select, rows built to scroll, buttons
 whose only child is an icon (Tailwind's `svg {display: block}` leaves it at the left edge).
 
+## A cash sale takes nothing from the last one (2027-01-02)
+
+Picking a customer fills the bill with their last bill's method, rider, courier and charges (`lib/carryOver.js`). The walk-in
+account is shared, so that put the previous buyer's delivery charge on the next one. `carryOver` returns empty values for a cash
+customer, every field named, so switching from a regular customer clears too. `billing-flow.mjs` bills two in a row.
+
 ## Sign-in says what it is doing (2026-12-20)
 
 The login button showed nothing while two network calls ran, so people pressed it again, and a refusal appeared only as a
@@ -373,8 +379,11 @@ The printer's own letters lost: no speed difference the owner could feel, no mor
 link as saved today if the address is unchanged (a bill copies the client when saved, so a link added later was lost and
 the QR silently missing). No usable link: the preview says which field to fill, above the document, never on it.
 **"N/A" is never a contact person** (`contactName`): paper, image, A4/A5, caption and WhatsApp text show the phone alone.
-The thermal preview, ordinary browser print, Save / Share file and iPhone PDF still show the old layout and "N/A",
-because that markup is locked. `docs.html?type=dispatch&contact=N/A&courier=1&map=1` renders the variants.
+**The thermal preview is that same drawing (2027-01-02)**: `docStrips` in `PrintView`, redrawn when `docImageKey` changes, and the
+iPhone's thermal PDF is `docStrips` in black on white. Strips, because 400 rows in one canvas came out 184px wide. The locked receipt
+markup stays mounted off screen (`position: fixed`, never `display: none`: captures measure it) and is shown if the drawing fails.
+Ordinary browser print and the Save / Share file still show the old layout and "N/A", because that markup is locked. So do the
+receivables slip and the thermal report, which have no boxed layout. `docs.html?type=dispatch&contact=N/A&courier=1&map=1` renders the variants.
 Never put a real customer's name, phone or address in a test or sample: the repository is not private data's home.
 
 ## Print at shop: a phone prints on the shop's thermal printer
