@@ -3,13 +3,14 @@ import { Plus, Search, X, Edit, Trash2, Wallet, AlertCircle, BookOpen, ReceiptTe
 import { AppContext } from '../../context/AppContext';
 import { ScrollableTabBar } from '../ui/ScrollableTabBar';
 import { FilterSelect } from '../ui/FilterSelect';
+import { carryOver } from '../../lib/carryOver';
 import SearchableSelect from '../SearchableSelect';
 import { buildCustomerCard, balanceReminderText, waNumber } from '../../services/customers/customerCard';
 import { customerAging } from '../../services/analytics/receivables';
 import { APP_NAME, VEHICLES, formatDateDisp, getLocalDateStr } from '../../helpers';
 
 export const CustomersTab = () => {
-const { isAdmin, hasPermission, currentUser, companies, products, customers, invoices, expenses, expenseCategories, payments, appUsers, cities, areas, customerTypes, showToast, saveToFirebase, deleteFromFirebase, checkDuplicate, getCompanyName, getCustomerBalance, getCustomerLedger, generateReceiptData, billingView, setBillingView, currentInvoice, setCurrentInvoice, activeTab, setActiveTab, adminView, setAdminView, editingProduct, setEditingProduct, showProductModal, setShowProductModal, editingCustomer, setEditingCustomer, showCustomerModal, setShowCustomerModal, showPaymentModal, setShowPaymentModal, selectedCustomerForPayment, setSelectedCustomerForPayment, showLedgerModal, setShowLedgerModal, selectedLedgerId, setSelectedLedgerId, showExpenseCatModal, setShowExpenseCatModal, showUserModal, setShowUserModal, editingUser, setEditingUser, setPrintConfig, printConfig, showConfirm, showPrompt, voidRecord, logSave } = useContext(AppContext);
+const { vehicleTypes, isAdmin, hasPermission, currentUser, companies, products, customers, invoices, expenses, expenseCategories, payments, appUsers, cities, areas, customerTypes, showToast, saveToFirebase, deleteFromFirebase, checkDuplicate, getCompanyName, getCustomerBalance, getCustomerLedger, generateReceiptData, billingView, setBillingView, currentInvoice, setCurrentInvoice, activeTab, setActiveTab, adminView, setAdminView, editingProduct, setEditingProduct, showProductModal, setShowProductModal, editingCustomer, setEditingCustomer, showCustomerModal, setShowCustomerModal, showPaymentModal, setShowPaymentModal, selectedCustomerForPayment, setSelectedCustomerForPayment, showLedgerModal, setShowLedgerModal, selectedLedgerId, setSelectedLedgerId, showExpenseCatModal, setShowExpenseCatModal, showUserModal, setShowUserModal, editingUser, setEditingUser, setPrintConfig, printConfig, showConfirm, showPrompt, voidRecord, logSave } = useContext(AppContext);
 const [search, setSearch] = useState('');
 const [filterCity, setFilterCity] = useState('');
 const [filterArea, setFilterArea] = useState('');
@@ -116,7 +117,7 @@ Bal: Rs. {bal.toLocaleString('en-US')} {bal > 0 ? '(Dr)' : bal < 0 ? '(Cr)' : ''
   {(isAdmin || hasPermission('issueInvoices')) && (
     <button
       onClick={() => {
-        setCurrentInvoice({ id: null, customerId: c.id, customerName: c.name, customerDetails: {}, items: [], deliveryBilled: 0, transportExpense: 0, discount: 0, vehicle: VEHICLES[0], paymentStatus: 'Pending', receivedAmount: 0, transportCompany: '', biltyNumber: '', driverName: '', driverPhone: '', riderId: '', deliveryAddressKey: 'address1', notes: '' });
+        setCurrentInvoice({ id: null, customerId: c.id, customerName: c.name, customerDetails: {}, items: [], discount: 0, paymentStatus: 'Pending', receivedAmount: 0, notes: '', ...carryOver(c, null, vehicleTypes, VEHICLES[0]) });
         setBillingView('form');
         setActiveTab('billing');
       }}

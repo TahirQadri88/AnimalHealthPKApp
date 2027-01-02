@@ -331,6 +331,8 @@ whose only child is an icon (Tailwind's `svg {display: block}` leaves it at the 
 Picking a customer fills the bill with their last bill's method, rider, courier and charges (`lib/carryOver.js`). The walk-in
 account is shared, so that put the previous buyer's delivery charge on the next one. `carryOver` returns empty values for a cash
 customer, every field named, so switching from a regular customer clears too. `billing-flow.mjs` bills two in a row.
+A cash sale starts at Self-Pickup (if the shop still has that method), also from the client's card. Nobody's old consignment number
+is ever carried: a regular customer keeps the courier company only, and a number typed on the bill survives picking the customer.
 
 ## Sign-in says what it is doing (2026-12-20)
 
