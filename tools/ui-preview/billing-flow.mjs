@@ -218,6 +218,32 @@ for (const width of [360, 390]) await section(`phone ${width}`, async () => {
   await page.close();
 });
 
+// A cash sale is another buyer every time: the last one's delivery and method must not be on the next bill.
+await section('cash sale', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(5000); page.on('pageerror', e => fails.push(`page error: ${e.message}`));
+  const method = 'label:has-text("Vehicle / transport method") + select';
+  const moneyIn = (label) => `label:text-is("${label}") + input`;
+  const pickCash = async () => { await page.keyboard.type('cash sale'); await page.keyboard.press('Enter'); await page.waitForTimeout(250); };
+  const read = async () => [await page.inputValue(method), Number(await page.inputValue(moneyIn('Delivery (+)'))), Number(await page.inputValue(moneyIn('Driver expense (−)')))].join(' | ');
+  await openForm(page);
+  const blank = await read();
+  await pickCash();
+  await page.keyboard.type('a'); await page.waitForTimeout(200); await page.keyboard.press('Enter');
+  const other = await page.$eval(method, el => [...el.options].map(o => o.value).find(v => v && v !== el.value));
+  await page.selectOption(method, other);
+  await page.fill(moneyIn('Delivery (+)'), '450'); await page.fill(moneyIn('Driver expense (−)'), '300');
+  const before = await read();
+  await page.keyboard.press('Control+Enter'); await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  check(await page.$('[data-billing-form]') === null, 'cash sale: the bill with delivery was saved');
+  await page.click('button:has-text("New invoice") >> visible=true'); await page.waitForSelector('[data-billing-form]'); await page.waitForTimeout(300);
+  await pickCash();
+  const now = await read();
+  check(before !== blank && now === blank, `cash sale: the next one starts clean (${now}; the one before: ${before})`);
+  await page.close();
+});
+
 await browser.close();
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall passed');
 process.exit(fails.length ? 1 : 0);
