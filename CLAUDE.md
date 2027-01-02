@@ -349,14 +349,22 @@ screen are unchanged and stay oldest first. The last payment is `lastPaymentFor`
 customer card (receipts and cash at billing). `ReceivablesView` has a "Thermal slip" button that opens it directly.
 The thermal aging markup is not in either thermal lock.
 
-## The dispatch note and invoice are drawn in boxes, once, for paper and image (2027-01-01)
+## Thermal documents are drawn in boxes, once, for paper and image (2027-01-01, the rest 2027-01-02)
 
 `lib/dispatchLayout.js` and `lib/invoiceLayout.js` say what each document holds, as a list of parts; `lib/boxDraw.js`
 draws each part on a canvas on one grid: text starts on L, and the date, QR, phones and quantities end on R. Paper (`note` blocks in
 `thermalBlocks`, one picture a part, black on white) and the shared **Image** (`lib/docImage.js`, navy and yellow,
 no screen capture and no CDN) both come from it, so they cannot drift. Each part carries plain printer lines as its
 fallback. Unit and quantity stay in separate columns ("1 100ml Vial" reads as nonsense). The policy's words live in
-`lib/returnPolicy.js`. The estimate, credit note, receipt and ledger are as they were.
+`lib/returnPolicy.js`, with the estimate's and credit note's notices.
+**The estimate, credit note, receipt and account statement** are `lib/accountLayout.js`, on the same parts (`billRows` is the one items
+table). Only the receivables slip is still printer letters. The statement's columns are measured from its own figures
+(`ledgerColumns`) and step down a size to keep "Payment Received" on one line. The detailed statement gives each bill's
+lines columns of their own (name, qty x rate, amount) ending under Cr, clear of the Balance column, and a worked-out Discount line so they
+add up to the Dr. A drawn row costs about 2.5KB against 50 bytes, and
+a phone's job must fit a 1MB database record, so `encodeDoc` prints the TABLE of a statement over 600KB (about 200 rows) in printer
+letters and keeps the boxes round it. The image is capped at 16,000px tall, so a 400-row statement comes out small: use A4 for those.
+When every unit on a dispatch note is a bag, the total says "3 Bags" once, not "3 units" over "3 Bags".
 **The boxes' letters were settled on paper (2027-01-02): drawn DM Sans, bold** (`body: 700` in `PAPER`, `BODY` in `boxDraw`; the
 image keeps 500, and plain sum lines stay medium so Current Bill stands out). The same table was printed four ways on the BC-85AC.
 The printer's own letters lost: no speed difference the owner could feel, no more text at normal size (12 dots a letter against

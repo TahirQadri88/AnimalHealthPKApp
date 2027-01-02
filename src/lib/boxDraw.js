@@ -1,5 +1,5 @@
 // Documents in boxes: one design, drawn once, for both the 80mm paper and the shared image.
-// The parts come from lib/dispatchLayout.js and lib/invoiceLayout.js.
+// The parts come from lib/dispatchLayout.js, lib/invoiceLayout.js and lib/accountLayout.js.
 //
 //   drawPart(g, part, theme)   draws one part on a canvas and returns its height; with paint=false it only measures
 //
@@ -80,30 +80,65 @@ const billColumns = (g, t, table) => {
   return { lines: [qty, rate, amt], ends: [rate - COL, amt - COL, R] };
 };
 
+// The statement's columns: dates, particulars, Dr, Cr, balance, measured from every figure in it. The letters step down
+// a size or two if that keeps "Payment Received", the commonest entry, on one line, and further only when very long
+// figures would squeeze the particulars. Kept per table: it is asked for once a row.
+const COMMON = 'Payment Received', WORDS_MIN = 132, kept = new WeakMap();
+const ledgerColumnsAt = (g, t, table, px) => {
+  const wide = (arr, head, weight) => {
+    font(g, t, 700, LABEL[0]); const h = g.measureText(head).width;
+    font(g, t, weight, px); return Math.ceil(Math.max(h, ...arr.map(s => g.measureText(s).width)));
+  };
+  const gap = px > 17 ? 7 : 5;
+  const date = L + wide(table.dates, 'DATE', BODY) + gap;
+  const bal = R - wide(table.bals, 'BALANCE', 700) - gap, cr = bal - wide(table.crs, 'CR', 700) - 2 * gap, dr = cr - wide(table.drs, 'DR', 700) - 2 * gap;
+  const room = dr - date - 2 * gap;
+  const item = [Math.min(px, 19), 25], widest = (a = []) => { font(g, t, BODY, item[0]); return Math.ceil(Math.max(0, ...a.map(s => g.measureText(s).width))); };
+  const calcEnd = bal - gap - widest(table.sums) - 14;
+  font(g, t, BODY, px);
+  return { item, calcEnd, size: [px, px + 6], lines: [date, dr, cr, bal], ends: [cr - gap, bal - gap, R], words: date + gap, room, fits: room >= g.measureText(COMMON).width };
+};
+const ledgerColumns = (g, t, table) => {
+  const seen = kept.get(table);
+  if (seen?.t === t) return seen.k;
+  const sizes = [21, 20, 19, 18, 17, 16, 15, 14].map(px => ledgerColumnsAt(g, t, table, px));
+  const k = sizes.slice(0, 3).find(x => x.fits) || sizes.find(x => x.room >= WORDS_MIN) || sizes[sizes.length - 1];
+  kept.set(table, { t, k });
+  return k;
+};
+const uprights = (g, t, k, h) => { g.fillStyle = t.hair; k.lines.forEach(x => g.fillRect(x, 0, 1, h)); };
+
 const DRAW = {
   gap: () => GAP,
 
   title: (g, p, t, paint) => {
-    const H = 48;
+    const text = String(p.title).toUpperCase();
+    font(g, t, 700, ITEM[0]); track(g, 1); const tw = g.measureText(text).width; track(g, 0);
+    font(g, t, 500, TEXT[0]); const dw = g.measureText(p.date).width;
+    font(g, t, 700, TEXT[0]); const rw = g.measureText(p.ref).width;
+    // A long title takes the line to itself, and the number and date go under it.
+    const two = (p.ref || p.date) && tw + rw + dw + 2 * PAD > R - L, y = two ? 8 + ITEM[1] : 8;
     if (paint) {
       font(g, t, 700, ITEM[0]); track(g, 1);
-      say(g, String(p.title).toUpperCase(), L, 8, ITEM, t.ink); track(g, 0);
-      font(g, t, 500, TEXT[0]); say(g, p.date, R, 8, ITEM, t.ink, 'right');
-      const w = g.measureText(p.date).width;
-      font(g, t, 700, TEXT[0]); say(g, p.ref, R - w - PAD, 8, ITEM, t.ink, 'right');
+      say(g, text, L, 8, ITEM, t.ink); track(g, 0);
+      font(g, t, 500, TEXT[0]); say(g, p.date, R, y, ITEM, t.ink, 'right');
+      font(g, t, 700, TEXT[0]); if (two) say(g, p.ref, L, y, ITEM, t.ink); else say(g, p.ref, R - dw - PAD, y, ITEM, t.ink, 'right');
     }
-    return H;
+    return two ? 48 + ITEM[1] : 48;
   },
 
   // Who the bill is for. Who raised it sits on the label's own line, so it costs no height.
   party: (g, p, t, paint) => {
     const nameY = PAD + LABEL[1];
     font(g, t, 700, NAME[0], true);
-    const names = wrapPx(g, p.name, R - L), H = nameY + names.length * NAME[1] + PAD - 4;
+    const names = wrapPx(g, p.name, R - L), under = nameY + names.length * NAME[1] + 2;
+    const rows = (p.details || []).flatMap(d => { font(g, t, d.bold ? 700 : BODY, TEXT[0]); return wrapPx(g, d.text, R - L).map(text => ({ text, bold: d.bold })); });
+    const H = under + rows.length * TEXT[1] + (rows.length ? PAD - 4 : PAD - 6);
     if (paint) {
       box(g, t, H, { bottom: 1 }); label(g, t, p.label, PAD - 2);
       if (p.by) { font(g, t, BODY, LABEL[0] + 2); say(g, p.by, R, PAD - 2, LABEL, t.ink, 'right'); }
       font(g, t, 700, NAME[0], true); names.forEach((n, i) => say(g, n, L, nameY + i * NAME[1], NAME, t.ink));
+      rows.forEach((r, i) => { font(g, t, r.bold ? 700 : BODY, TEXT[0]); say(g, r.text, L, under + i * TEXT[1], TEXT, t.ink); });
     }
     return H;
   },
@@ -221,6 +256,83 @@ const DRAW = {
     return H;
   },
 
+  // The statement's table. A row with its items under it (the detailed mode) keeps them in the same box.
+  ledgerHead: (g, p, t, paint) => {
+    const H = 38;
+    if (paint) {
+      const k = ledgerColumns(g, t, p.table);
+      if (t.headFill) { g.fillStyle = t.headFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H); if (!t.headFill) uprights(g, t, k, H);
+      font(g, t, 700, LABEL[0]);
+      say(g, 'DATE', L, 7, LABEL, t.headInk); say(g, 'PARTICULARS', k.words, 7, LABEL, t.headInk);
+      ['DR', 'CR', 'BALANCE'].forEach((s, i) => say(g, s, k.ends[i], 7, LABEL, t.headInk, 'right'));
+    }
+    return H;
+  },
+
+  ledgerRow: (g, p, t, paint) => {
+    const k = ledgerColumns(g, t, p.table), top = 6, lh = k.size[1];
+    font(g, t, BODY, k.size[0]);
+    const words = wrapPx(g, p.desc, k.room), H = top * 2 + words.length * lh;
+    if (paint) {
+      if (p.apart && t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H, { top: p.apart ? 2 : 1 }); uprights(g, t, k, H);
+      font(g, t, BODY, k.size[0]);
+      say(g, p.date, L, top, k.size, t.ink); words.forEach((s, i) => say(g, s, k.words, top + i * lh, k.size, t.ink));
+      [p.dr, p.cr].forEach((s, i) => say(g, s, k.ends[i], top, k.size, t.ink, 'right'));
+      font(g, t, 700, k.size[0]); say(g, p.bal, R, top, k.size, t.ink, 'right');
+    }
+    return H;
+  },
+
+  // What a bill was for (the detailed statement): name, quantity x rate, amount. The amounts stop under Cr, clear of
+  // the running balance, whose column stays open all the way down: no one can read an item's price as a balance.
+  ledgerItem: (g, p, t, paint) => {
+    const k = ledgerColumns(g, t, p.table), size = k.item, end = k.ends[1], top = p.first ? 7 : 2;
+    font(g, t, BODY, size[0]);
+    // Each name runs up to its own figures, not to the widest in the statement: most then stay on one line.
+    const words = wrapPx(g, p.name, k.calcEnd - (p.calc ? g.measureText(p.calc).width + 10 : 0) - L), H = top + words.length * size[1] + (p.end ? 9 : 2);
+    if (paint) {
+      box(g, t, H, { top: 0 });
+      g.fillStyle = t.hair; g.fillRect(k.lines[3], 0, 1, H); if (p.first) g.fillRect(2, 0, k.lines[3] - 2, 1);
+      font(g, t, BODY, size[0]); words.forEach((s, i) => say(g, s, L, top + i * size[1], size, t.ink));
+      if (p.calc) say(g, p.calc, k.calcEnd, top, size, t.ink, 'right');
+      say(g, p.amount, end, top, size, t.ink, 'right');
+    }
+    return H;
+  },
+
+  ledgerNone: (g, p, t, paint) => {
+    const H = 44;
+    if (paint) { box(g, t, H, { top: 1 }); font(g, t, 500, 21); say(g, p.text, L, 8, [21, 27], t.ink); }
+    return H;
+  },
+
+  ledgerTotal: (g, p, t, paint) => {
+    const k = ledgerColumns(g, t, p.table), H = 16 + k.size[1];
+    if (paint) {
+      if (t.totalFill) { g.fillStyle = t.totalFill; g.fillRect(0, 0, WIDTH, H); }
+      box(g, t, H);
+      font(g, t, 700, k.size[0]); say(g, 'Totals', L, 8, k.size, t.ink);
+      [p.dr, p.cr, p.bal].forEach((s, i) => say(g, s, k.ends[i], 8, k.size, t.ink, 'right'));
+    }
+    return H;
+  },
+
+  // The amount on a receipt, large, with how it was paid under it.
+  amount: (g, p, t, paint) => {
+    font(g, t, BODY, TEXT[0]);
+    const rows = p.text.flatMap(s => wrapPx(g, s, R - L)), y = PAD + LABEL[1] + 62, H = y + rows.length * TEXT[1] + (rows.length ? PAD : 8);
+    if (paint) {
+      box(g, t, H, { bottom: 1 });
+      font(g, t, 700, LABEL[0]); track(g, 1.5); say(g, p.label.toUpperCase(), WIDTH / 2, PAD, LABEL, t.label, 'center'); track(g, 0);
+      let px = 54; font(g, t, 700, px); while (px > 24 && g.measureText(p.value).width > R - L) font(g, t, 700, --px);
+      say(g, p.value, WIDTH / 2, PAD + LABEL[1], [px, 60], t.ink, 'center');
+      font(g, t, BODY, TEXT[0]); rows.forEach((s, i) => say(g, s, WIDTH / 2, y + i * TEXT[1], TEXT, t.ink, 'center'));
+    }
+    return H;
+  },
+
   // One line of the sum: what it is on the left, the figure on the right line.
   sum: (g, p, t, paint) => {
     const lh = TEXT[1] + 1, top = p.first ? 8 : p.rule ? 6 : 0, H = top + lh + (p.end || p.last ? 8 : 0);
@@ -238,8 +350,10 @@ const DRAW = {
     if (paint) {
       g.fillStyle = t.barFill; g.fillRect(0, 0, WIDTH, H);
       let px = 38; font(g, t, 700, px); while (px > 22 && g.measureText(p.value).width > WIDTH * 0.56) font(g, t, 700, --px);
+      const room = R - L - PAD - g.measureText(p.value).width;
       say(g, p.value, R, 0, [px, H], t.barInk, 'right');
-      font(g, t, 700, ITEM[0]); say(g, p.label, L, 0, [ITEM[0], H], t.barInk);
+      let lp = ITEM[0]; font(g, t, 700, lp); while (lp > 14 && g.measureText(p.label).width > room) font(g, t, 700, --lp);
+      say(g, p.label, L, 0, [lp, H], t.barInk);
     }
     return H;
   },

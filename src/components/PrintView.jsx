@@ -10,8 +10,7 @@ import { isIOS } from '../lib/platform';
 import { staffPrintName } from '../lib/staffNames';
 import { buildShareCaption } from '../lib/shareCaption';
 import { scanTarget, dispatchMap, qrPath, qrSvgMarkup } from '../lib/mapLink';
-import { buildThermalDoc, hasThermalDoc } from '../lib/thermalDocs';
-import { encodeReceipt } from '../lib/thermalText';
+import { buildThermalDoc, hasThermalDoc, encodeDoc } from '../lib/thermalDocs';
 import { drawBlock, loadBlockFonts } from '../lib/thermalBlocks';
 import { bridgePrint, loadDirectSettings } from '../lib/printBridge';
 import { contactName } from '../lib/dispatchLayout';
@@ -775,7 +774,7 @@ const buildJob = async (cfg) => {
   // tool (tools/ui-preview/direct-check.mjs) asks for the lines themselves. Unset in the app.
   if (typeof window.__ktDirectLines === 'function') window.__ktDirectLines(ops);
   await loadBlockFonts();   // the brand's faces for the drawn blocks; Arial if they cannot be fetched
-  return encodeReceipt(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
+  return encodeDoc(ops, { leftDots: cfg.leftDots, widthDots: cfg.widthDots, drawBlock: (b) => drawBlock(b) });
 };
 
 const printDirect = async () => {
@@ -1032,7 +1031,7 @@ const handleImageShare = async () => {
     return encode(canvas, 'image/jpeg', 0.97);
   };
 
-  // The dispatch note's and invoice's image is drawn in the same boxes as the paper (lib/boxDraw.js), not captured
+  // Every thermal document but the receivables slip has its image drawn in the same boxes as the paper (lib/boxDraw.js), not captured
   // from the locked receipt markup. If it cannot be drawn, the capture below still makes an image.
   if (isThermal && hasDocImage(docType)) {
     try { await shareBlob(await toBlob(await docImage(layoutContext(), MAX_CANVAS_PX))); return; }

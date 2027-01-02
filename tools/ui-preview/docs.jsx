@@ -28,6 +28,11 @@ const invoices = [
 const payments = [{ id: 'REC-0101', date: '2026-10-28', customerId: CUST_ID, amount: 30000, method: 'Cash' }];
 // ?rows=N adds N more invoices so a ledger runs to several pages
 for (let k = 0; k < Number(q.get('rows') || 0); k++) invoices.push({ id: `INV-9${String(100 + k)}`, date: `2026-10-${String(1 + (k % 27)).padStart(2, '0')}`, customerId: CUST_ID, customerName: 'Abdul Qadir Shan Cattle', status: 'Billed', total: 5000 + k * 137, receivedAmount: 0, items: mkItems(2) });
+// ?detailed=1: bills that add up, one with a discount, a bonus line and a long name.
+if (q.get('detailed')) {
+  invoices[0].items.push({ name: 'MILK POWDER 20KG (26-28% Milk Fat with 34% Protein) Imported Calf Milk Replacer', price: 24500, quantity: 12 }, { name: 'Hepta Sef 1g Injection', price: 0, quantity: 3, isBonus: true });
+  invoices.forEach(v => { v.total = v.items.reduce((s, i) => s + i.price * i.quantity, v.deliveryBilled || 0) - (v === invoices[0] ? 190 : 0); });
+}
 const ledger = buildCustomerLedger(CUST_ID, { customers, invoices, payments });
 const invoice = invoices[1];
 const payRow = ledger.rows.find(r => r.credit > 0 && !r.id.endsWith('-PAY')) || ledger.rows.find(r => r.credit > 0);
@@ -40,7 +45,7 @@ const DATA = {
     // ?map=1 adds a real, long Google share link. Off by default: the thermal golden files were made without one.
     ...(q.get('map') ? { map1: 'https://maps.google.com?q=24.9279444,67.1239722&entry=gps&lucs=,94284475,94224825,94227247,94227248,94231188,47071704,47069508,94218641,94282134,94203019,47084304&g_st=ipc' } : {}) } },
   receipt: payRow && { id: payRow.id, date: payRow.date, customerName: ledger.customerName, receivedAmount: payRow.credit, discount: 0, totalCredit: payRow.credit, prevBalance: payIdx > 0 ? ledger.rows[payIdx - 1].balance : ledger.openingBal, newBalance: payRow.balance, note: payRow.desc },
-  ledger: { ...ledger, dateRange: { start: '2026-10-01', end: '2026-11-05' }, totalDebit: ledger.rows.reduce((s, r) => s + (r.debit || 0), 0), totalCredit: ledger.rows.reduce((s, r) => s + (r.credit || 0), 0) },
+  ledger: { ...ledger, ...(q.get('detailed') ? { ledgerMode: 'detailed' } : {}), dateRange: { start: '2026-10-01', end: '2026-11-05' }, totalDebit: ledger.rows.reduce((s, r) => s + (r.debit || 0), 0), totalCredit: ledger.rows.reduce((s, r) => s + (r.credit || 0), 0) },
   report: { title: 'Product Sales Report', dateFilter: 'This Month', view: 'By Product', generatedOn: '2026-11-05', appliedFilters: { scope: 'All brands' },
     stats: { productRevenue: 176600, deliveryBilled: 2400, totalCOGS: 131000, grossMargin: 25.8, totalExpenses: 12000, netProfit: 33600, transportExpense: 1800 },
     rows: mkItems(Math.max(n, 6)).map((it, i) => ({ 'Product Name': it.name, Brand: ['Leads Pharma', 'Selmore', 'ALC'][i % 3], 'Qty Sold': it.quantity * 3, 'Revenue (Rs)': it.price * it.quantity * 3, 'Cost (Rs)': Math.round(it.price * it.quantity * 2.2), 'Gross Profit (Rs)': Math.round(it.price * it.quantity * 0.8), 'Margin %': 26.5 })) },

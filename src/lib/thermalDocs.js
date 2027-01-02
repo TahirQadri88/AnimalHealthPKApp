@@ -1,24 +1,22 @@
 // The shop's documents laid out for the direct thermal route (lib/escpos.js, lib/thermalText.js).
 //
-// One design for all of them: a masthead and one black bar for the figure that matters (both drawn
-// as pictures, lib/thermalBlocks.js), a black title bar, and everything else in the printer's own
-// letters on its 48-character grid. The small letter (64 to a line) carries fine print only.
+// Every document but the receivables slip is a list of parts (lib/dispatchLayout.js, lib/invoiceLayout.js,
+// lib/accountLayout.js) drawn in boxes (lib/boxDraw.js), each part carrying the plain printer lines that stand in
+// for it. The slip is the printer's own letters on its 48-character grid. The small letter is for fine print.
 //
 // Pure: PrintView hands over the figures it has ALREADY worked out for the screen (previous balance,
 // enriched items, pack split), so the paper cannot disagree with the preview. Nothing is computed
 // here that the preview computes differently; tools/ui-preview/direct-check.mjs compares the two.
-import { wrap, twoCol, padL, padR } from './thermalText';
+import { wrap, twoCol, padL, padR, encodeReceipt } from './thermalText';
 import { dispatchParts } from './dispatchLayout';
 import { invoiceParts } from './invoiceLayout';
-import { POLICY } from './returnPolicy';
+import { estimateParts, creditParts, receiptParts, ledgerParts } from './accountLayout';
+import { POLICY, ESTIMATE_NOTICE, CREDIT_NOTICE } from './returnPolicy';
 
 export const COLS = 48;
 export const SMALL_COLS = 64;
 
 const num = (v) => Number(v) || 0;
-const fig = (v) => num(v).toLocaleString('en-US');
-const rs = (v) => `Rs. ${fig(v)}`;
-const less = (v) => `- Rs. ${fig(v)}`;
 // The printer has no middle dot; the app joins phrases with one, so they become dashes on paper.
 const plain = (t) => String(t ?? '').replace(/\s*·\s*/g, ' - ');
 const centre = (t, w = COLS) => { const s = String(t).slice(0, w); const l = Math.floor((w - s.length) / 2); return padR(' '.repeat(l) + s, w); };
@@ -38,11 +36,6 @@ const maker = () => {
     kv: (label, value, style = {}) => add(twoCol(label, value, COLS), style),
     small: (text, style = {}) => wrap(text, SMALL_COLS).forEach(l => add(l, { small: true, ...style })),
     segs: (segs, style = {}) => { ops.push({ segs, ...style }); },
-    // The customer's name, drawn in heavy letters; the printer's own bold where it cannot be drawn.
-    name: (text) => {
-      const t = String(text || 'Unknown');
-      ops.push({ block: { kind: 'name', text: t }, fallback: wrap(t, COLS).map(l => ({ text: l, bold: true })) });
-    },
     // The figure the reader is looking for, as a full-width black bar.
     bar: (label, value) => {
       ops.push({ block: { kind: 'bar', label, value }, fallback: [{ text: twoCol(` ${label}`, `${value} `, COLS), bold: true, h: 2, invert: true }] });
@@ -72,66 +65,10 @@ const footer = (m, c) => {
   m.small(`Software Generated${c.showBizName ? ` - ${c.bizName}` : ''} - ${c.today}`, { align: 'center' });
 };
 
-const meta = (m, c) => {
-  const d = c.data;
-  m.kv(`No: ${d.id || '-'}`, c.fmtDate(d.date), { bold: true });
-  m.name(d.customerName);
-};
-
-const itemTable = (m, c) => {
-  const items = c.items;
-  m.rule();
-  m.add(padR('Item', NAME_W) + padL('Qty', QTY_W) + padL('Rate', RATE_W) + padL('Amount', AMT_W), { bold: true });
-  m.rule();
-  if (!items.length) m.add('No items');
-  items.forEach(it => {
-    const bonus = !!it?.isBonus;
-    const name = wrap(`${it?.name || '-'}${bonus ? ' (Bonus)' : ''}`, NAME_W);
-    m.segs([
-      { text: padR(name[0], NAME_W) },
-      { text: padL(String(it?.quantity || 0), QTY_W), bold: true },
-      { text: padL(bonus ? 'Free' : fig(it?.price), RATE_W) },
-      { text: padL(bonus ? '-' : fig(num(it?.price) * num(it?.quantity)), AMT_W), bold: true },
-    ]);
-    name.slice(1).forEach(l => m.add(l));
-  });
-  m.rule();
-};
-
-const finePrint = (m, heading, text) => { m.add(''); m.add(heading, { bold: true }); m.small(text); };
-
-const notes = (m, c) => { if (c.data?.notes) { m.add(''); m.add('Notes / Remarks', { bold: true }); m.para(c.data.notes); } };
-
-const estimate = (m, c) => {
-  const d = c.data;
-  meta(m, c); itemTable(m, c);
-  const sub = c.items.reduce((s, i) => s + (i?.isBonus ? 0 : num(i?.price) * num(i?.quantity)), 0);
-  m.kv('Items Subtotal', rs(sub));
-  if (num(d.deliveryBilled) > 0) m.kv('Delivery', rs(d.deliveryBilled));
-  m.bar('ESTIMATED TOTAL', rs(sub + num(d.deliveryBilled)));
-  notes(m, c);
-  finePrint(m, 'Important Notice - Rates & Availability', 'Rates and availability can change anytime without prior notice. This estimate is for reference purposes only and does not constitute a final invoice. Final pricing will be confirmed at the time of order.');
-};
-
-const creditnote = (m, c) => {
-  const d = c.data;
-  meta(m, c); itemTable(m, c);
-  const sub = c.items.reduce((s, i) => s + (i?.isBonus ? 0 : num(i?.price) * num(i?.quantity)), 0);
-  const { prevBalance, newBalance } = c.creditLedger;
-  m.kv('Items Subtotal', rs(sub));
-  m.kv('Credit Note', less(sub), { bold: true });
-  m.kv('Previous Balance', rs(prevBalance));
-  m.bar('BALANCE AFTER RETURN', rs(newBalance));
-  if (d.originalInvoiceId) m.add(`Ref Invoice: ${d.originalInvoiceId}`);
-  if (d.reason) m.para(`Reason: ${d.reason}`);
-  notes(m, c);
-  finePrint(m, 'Credit Note Acknowledgement', "This credit note reduces the customer's outstanding balance by the amount shown above. The returned goods have been accepted subject to inspection and verification.");
-};
-
-// The dispatch note and the invoice are drawn in boxes (lib/boxDraw.js), one picture a part. Each part carries
+// Every document but the receivables slip is drawn in boxes (lib/boxDraw.js), one picture a part. Each part carries
 // the plain lines that print where it cannot be drawn, in columns as before the boxes.
 const NOTE_LINES = {
-  title: (m, p) => { m.add('='.repeat(COLS)); m.add(centre(String(p.title).toUpperCase()), { bold: true }); m.add('='.repeat(COLS)); m.kv(`No: ${p.ref || '-'}`, p.date, { bold: true }); },
+  title: (m, p) => { m.add('='.repeat(COLS)); m.add(centre(String(p.title).toUpperCase()), { bold: true }); m.add('='.repeat(COLS)); if (p.ref || p.date) m.kv(`No: ${p.ref || '-'}`, p.date, { bold: true }); },
   // The code to scan has no letters in its place, on purpose: a web address never prints on a document.
   deliver: (m, p) => { m.para(p.name, { bold: true }); p.details.forEach(d => m.para(d.text, { bold: !!d.bold })); },
   carrier: (m, p) => {
@@ -148,7 +85,7 @@ const NOTE_LINES = {
   },
   total: (m, p) => { m.rule(); m.kv(p.left, p.right, { bold: true }); if (p.split) m.add(padL(p.split, COLS), { bold: true }); },
   notes: (m, p) => { m.rule(); m.add('Notes', { bold: true }); p.text.forEach(t => m.para(t)); },
-  party: (m, p) => { m.para(p.name, { bold: true }); if (p.by) m.add(p.by); },
+  party: (m, p) => { m.para(p.name, { bold: true }); if (p.by) m.add(p.by); (p.details || []).forEach(d => m.para(d.text, { bold: !!d.bold })); },
   billHead: (m) => { m.rule(); m.add(padR('Item', NAME_W) + padL('Qty', QTY_W) + padL('Rate', RATE_W) + padL('Amount', AMT_W), { bold: true }); m.rule(); },
   billItem: (m, p) => {
     const name = wrap(p.name, NAME_W);
@@ -157,101 +94,45 @@ const NOTE_LINES = {
   },
   sum: (m, p) => m.kv(p.label, p.value, { bold: !!p.bold }),
   due: (m, p) => m.add(twoCol(` ${p.label}`, `${p.value} `, COLS), { bold: true, h: 2, invert: true }),
+  amount: (m, p) => {
+    m.rule(); m.add(p.label.toUpperCase(), { align: 'center', bold: true }); m.add(p.value, { align: 'center', bold: true, w: 2, h: 2 });
+    p.text.forEach(t => m.para(t, { align: 'center' })); m.rule();
+  },
+  ledgerHead: (m, p) => { const k = grid(p.table); m.rule(); m.add(padR('Date', k.date) + padR('Particulars', k.words) + k.money('Dr', 'Cr', 'Balance'), { bold: true }); m.rule(); },
+  ledgerRow: (m, p) => {
+    const k = grid(p.table), words = wrap(p.desc, k.words);
+    m.segs([{ text: padR(p.date, k.date) + padR(words[0], k.words) + padL(p.dr, k.dr) + padL(p.cr, k.cr) }, { text: padL(p.bal, k.bal), bold: true }]);
+    words.slice(1).forEach(l => m.add(' '.repeat(k.date) + l));
+  },
+  // A long name wraps; the quantity, rate and amount are never the part that is cut.
+  ledgerItem: (m, p) => {
+    const right = `${p.calc.replace('×', 'x')}${padL(p.amount, 11)}`, left = wrap(p.name, SMALL_COLS - right.length - 4);
+    m.add(twoCol(`  ${left[0]}`, right, SMALL_COLS), { small: true });
+    left.slice(1).forEach(l => m.add(`  ${l}`, { small: true }));
+  },
+  ledgerNone: (m, p) => m.add(p.text),
+  ledgerTotal: (m, p) => { const k = grid(p.table); m.rule(); m.add(padR('Totals', k.date + k.words) + k.money(p.dr, p.cr, p.bal), { bold: true }); },
 };
-const boxed = (parts) => (m, c) => {
+// The statement's columns in the printer's letters: each figure column one letter wider than its longest figure, so a
+// figure never touches the column before it and the particulars have the rest.
+const grid = (t) => {
+  const longest = (a) => Math.max(0, ...a.map(v => v.length)) + 1;
+  const date = Math.max(5, longest(t.dates)), dr = Math.max(8, longest(t.drs)), cr = Math.max(8, longest(t.crs)), bal = Math.max(9, longest(t.bals));
+  return { date, dr, cr, bal, words: COLS - date - dr - cr - bal, money: (d, c, b) => padL(d, dr) + padL(c, cr) + padL(b, bal) };
+};
+const boxed = (parts, fine) => (m, c) => {
   parts(c).forEach(note => {
     const plainLines = maker();
     NOTE_LINES[note.part](plainLines, note);
     m.ops.push({ block: { kind: 'note', note }, fallback: plainLines.ops });
   });
+  if (!fine) return;
   // The fine print in the printer's small letter, which stays crisp, started level with the text in the boxes.
   const inset = (text, style) => wrap(text, SMALL_COLS - 4).forEach(l => m.add(`  ${l}`, { small: true, ...style }));
   m.add('');
-  inset(POLICY.title, { bold: true });
-  inset(POLICY.text);
-  for (let i = 0; i < POLICY.list.length; i += 2) m.add(`  ${padR(POLICY.list[i], 32)}${POLICY.list[i + 1] || ''}`, { small: true });
-};
-const dispatch = boxed(dispatchParts);
-const invoice = boxed(invoiceParts);
-
-const receipt = (m, c) => {
-  const d = c.data, disc = num(d.discount);
-  meta(m, c);
-  m.rule();
-  // The amount, drawn large: the printer's doubled letters are blocky at this size.
-  m.ops.push({ block: { kind: 'amount', label: 'AMOUNT RECEIVED', value: rs(d.receivedAmount) }, fallback: [
-    { text: 'AMOUNT RECEIVED', align: 'center', bold: true },
-    { text: rs(d.receivedAmount), align: 'center', bold: true, w: 2, h: 2 },
-  ] });
-  if (disc > 0) m.add(`+ Round-off Discount: ${rs(disc)}`, { align: 'center' });
-  if (d.note) wrap(d.note, COLS).forEach(l => m.add(l, { align: 'center' }));
-  m.rule();
-  m.kv('Previous Balance', rs(d.prevBalance));
-  m.kv('Cash / Cheque Received', less(d.receivedAmount));
-  if (disc > 0) { m.kv('Round-off Discount', less(disc)); m.kv('Total Credited', less(d.totalCredit || d.receivedAmount), { bold: true }); }
-  m.bar('REMAINING BALANCE', rs(d.newBalance));
-};
-
-// A ledger entry is one line: date, particulars, the amount marked Dr or Cr, the running balance.
-// A ledger entry sits in five columns, as on the A4 statement: Date, Particulars, Dr, Cr, Balance.
-// 48 letters are tight for that, so two things flex:
-//  - the year is left off the date when every entry falls in the same year (the Period line above
-//    carries it), which lets "Payment Received", the commonest entry, stay on one line;
-//  - the money columns are 8, 8 and 9 wide, and grow with the longest figure in them.
-const ledgerCols = (rows, d, closing, fmtDate) => {
-  const dates = rows.map(r => fmtDate(r.date));
-  const years = new Set(dates.map(x => (x.match(/-(\d\d)$/) || [])[1]).filter(Boolean));
-  const shortDate = rows.length > 0 && years.size === 1 && dates.every(x => /-\d\d$/.test(x));
-  // Each money column is one letter wider than its longest figure, so a figure never touches the
-  // column before it and the particulars can use their whole width.
-  const longest = (vals) => Math.max(0, ...vals.map(v => fig(v).length));
-  const dr = Math.max(8, longest([d.totalDebit, d.totalCredit, ...rows.flatMap(r => [r.debit, r.credit])]) + 1);
-  const bal = Math.max(9, longest([closing, ...rows.map(r => r.balance)]) + 1);
-  const date = shortDate ? 7 : 10;
-  return { date, dr, bal, part: COLS - date - dr * 2 - bal, when: (x) => (shortDate ? fmtDate(x).replace(/-\d\d$/, '') : fmtDate(x)) };
-};
-const ledger = (m, c) => {
-  const d = c.data, rows = c.rows;
-  const simple = (d.ledgerMode || 'simple') === 'simple';
-  const closing = num(d.openingBal) + num(d.totalDebit) - num(d.totalCredit);
-  m.kv('Account Holder', c.today ? `Printed ${c.today}` : '');
-  m.name(d.customerName);
-  if (d.phone) m.add(String(d.phone));
-  m.add(`Period: ${c.fmtDate(d.dateRange?.start)} - ${c.fmtDate(d.dateRange?.end)}`);
-  m.rule();
-  m.kv('Opening', rs(d.openingBal));
-  m.kv('Debit (Dr)', rs(d.totalDebit));
-  m.kv('Credit (Cr)', rs(d.totalCredit));
-  m.kv('Balance', rs(closing), { bold: true });
-  const L = ledgerCols(rows, d, closing, c.fmtDate);
-  const money = (dr, cr, bal) => padL(dr, L.dr) + padL(cr, L.dr) + padL(bal, L.bal);
-  m.rule();
-  m.add(padR('Date', L.date) + padR('Particulars', L.part) + money('Dr', 'Cr', 'Balance'), { bold: true });
-  m.rule();
-  if (!rows.length) m.add('No transactions in this period');
-  rows.forEach(r => {
-    const desc = wrap(`${r.desc || '-'}${!simple && r.ref ? ` ${r.ref}` : ''}`, L.part);
-    desc.forEach((line, i) => {
-      if (i > 0) { m.add(' '.repeat(L.date) + line); return; }
-      m.segs([
-        { text: padR(L.when(r.date), L.date) + padR(line, L.part) + padL(num(r.debit) > 0 ? fig(r.debit) : '', L.dr) + padL(num(r.credit) > 0 ? fig(r.credit) : '', L.dr) },
-        { text: padL(fig(r.balance), L.bal), bold: true },
-      ]);
-    });
-    if (!simple) {
-      (r.lineItems || []).forEach(li => {
-        // A long name wraps; the quantity, rate and subtotal are never the part that is cut.
-        const right = li.isBonus ? 'FREE' : `Rs.${fig(li.subtotal)}`;
-        const left = wrap(`${li.isBonus ? '+' : '*'} ${li.name} x${li.qty}${li.isBonus ? '' : ` @ Rs.${fig(li.price)}`}`, SMALL_COLS - right.length - 4);
-        left.slice(0, -1).forEach(l => m.add(`  ${l}`, { small: true }));
-        m.add(twoCol(`  ${left[left.length - 1]}`, right, SMALL_COLS), { small: true });
-      });
-      if (num(r.deliveryBilled) > 0) m.add(twoCol('  + Delivery', `Rs.${fig(r.deliveryBilled)}`, SMALL_COLS), { small: true });
-    }
-  });
-  m.rule();
-  m.add(padR('Totals', L.date + L.part) + money(fig(d.totalDebit), fig(d.totalCredit), fig(closing)), { bold: true });
-  m.bar('CLOSING BALANCE', rs(closing));
+  inset(fine.title, { bold: true });
+  inset(fine.text);
+  for (let i = 0; i < fine.list.length; i += 2) m.add(`  ${padR(fine.list[i], 32)}${fine.list[i + 1] || ''}`, { small: true });
 };
 
 const agingReport = (m, c) => {
@@ -290,8 +171,10 @@ const agingReport = (m, c) => {
   m.bar(`TOTAL OUTSTANDING (${a.customerCount ?? rows.length})`, money(a.grandTotal));
 };
 
-const BOXED = new Set(['dispatch', 'invoice']);
-const BUILDERS = { invoice, estimate, creditnote, dispatch, receipt, ledger };
+const BUILDERS = {
+  invoice: boxed(invoiceParts, POLICY), dispatch: boxed(dispatchParts, POLICY), estimate: boxed(estimateParts, ESTIMATE_NOTICE),
+  creditnote: boxed(creditParts, CREDIT_NOTICE), receipt: boxed(receiptParts), ledger: boxed(ledgerParts),
+};
 
 /** Whether this document has a direct layout. Reports other than Aging are not offered on thermal. */
 export const hasThermalDoc = (docType, isAging) => !!BUILDERS[docType] || (docType === 'report' && !!isAging);
@@ -308,8 +191,18 @@ export const buildThermalDoc = (c) => {
   const m = maker();
   const ctx = { items: [], rows: [], fmtDate: (s) => String(s || ''), today: '', unitLabelOf: () => '', getDispatchParts: () => ({ qty: 0, uib: 1, boxes: 0, loose: 0, bags: 0 }), invoiceLedger: { prevBalance: 0, received: 0, netBalance: 0 }, creditLedger: { prevBalance: 0, newBalance: 0 }, ...c };
   masthead(m, ctx);
-  if (!BOXED.has(ctx.docType)) title(m, ctx);   // a boxed document's title shares a line with its number and date
+  if (ctx.docType === 'report') title(m, ctx);   // a boxed document's title shares a line with its number and date
   (ctx.docType === 'report' ? agingReport : BUILDERS[ctx.docType])(m, ctx);
   footer(m, ctx);
   return m.ops;
+};
+
+// The statement's table as plain lines costs a few dozen bytes a row, drawn a few thousand.
+const TABLE = new Set(['ledgerHead', 'ledgerRow', 'ledgerItem', 'ledgerTotal']);
+export const MAX_JOB = 600000;       // a phone's job travels inside a 1 MB database record (lib/printQueue.js)
+/** Encode with every box drawn; a statement too long for that keeps its boxes but prints its table in the printer's letters. */
+export const encodeDoc = (ops, { drawBlock, ...opts }, max = MAX_JOB) => {
+  const bytes = encodeReceipt(ops, { ...opts, drawBlock });
+  if (bytes.length <= max || !ops.some(o => TABLE.has(o.block?.note?.part))) return bytes;
+  return encodeReceipt(ops, { ...opts, drawBlock: (b) => (TABLE.has(b.note?.part) ? null : drawBlock(b)) });
 };
