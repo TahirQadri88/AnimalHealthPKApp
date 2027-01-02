@@ -175,8 +175,9 @@ const drawQr = (g, b, W, measureOnly) => {
 };
 
 // One part of a boxed document (dispatch note, invoice), at one unit per dot. Black on white: no grey can be printed.
-const PAPER = { sans: SANS, serif: SERIF, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
-const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, b.heavy ? { ...PAPER, heavy: true } : PAPER, !measureOnly);
+// body 700: chosen on real paper (2027-01-02); the medium weight came out light beside it.
+const PAPER = { sans: SANS, serif: SERIF, body: 700, ink: '#000', label: '#000', edge: '#000', hair: '#000', headInk: '#000', barFill: '#000', barInk: '#fff' };
+const drawNote = (g, b, W, measureOnly) => drawPart(g, b.note, PAPER, !measureOnly);
 
 const DRAW = { note: drawNote, masthead: drawMasthead, bar: drawBar, name: drawName, title: drawTitle, amount: drawAmount, qr: drawQr };
 

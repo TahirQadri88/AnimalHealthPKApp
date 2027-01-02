@@ -9,7 +9,7 @@ import { PASTURE } from '../components/printTheme';
 
 const MARGIN = 24;
 const THEME = {
-  sans: SANS, serif: SERIF, ink: '#142339', label: '#55607a', edge: PASTURE.fill, hair: '#cbd2de',
+  sans: SANS, serif: SERIF, body: 500, ink: '#142339', label: '#55607a', edge: PASTURE.fill, hair: '#cbd2de',
   headFill: PASTURE.fill, headInk: PASTURE.ink, headMuted: PASTURE.inkMuted, totalFill: '#f3f5f9',
   barFill: PASTURE.fill, barInk: PASTURE.ink,
 };
